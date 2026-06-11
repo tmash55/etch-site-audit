@@ -303,14 +303,35 @@ export default function AuditCapture({
           {photos.map((photo) => (
             <div
               key={photo.id}
-              className="overflow-hidden rounded-xl border border-etch-soft"
+              className="overflow-hidden rounded-2xl border border-etch-soft"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.storage_url}
-                alt={photo.caption ?? "Audit photo"}
-                className="aspect-[4/3] w-full object-cover"
-              />
+              <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo.storage_url}
+                  alt={photo.caption ?? "Audit photo"}
+                  className="aspect-[4/3] w-full object-cover"
+                />
+                <div className="absolute right-2.5 top-2.5 flex gap-1.5">
+                  <button
+                    onClick={() => rotatePhoto(photo)}
+                    disabled={rotating === photo.id}
+                    aria-label="Rotate photo"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-transform active:scale-[0.9] disabled:opacity-60"
+                  >
+                    <RotateIcon
+                      className={`h-4 w-4 ${rotating === photo.id ? "animate-spin" : ""}`}
+                    />
+                  </button>
+                  <button
+                    onClick={() => deletePhoto(photo)}
+                    aria-label="Delete photo"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-transform active:scale-[0.9]"
+                  >
+                    <XIcon />
+                  </button>
+                </div>
+              </div>
               <div className="p-3">
                 <div className="flex flex-wrap gap-1.5">
                   {CATEGORIES.map((c) => (
@@ -327,32 +348,13 @@ export default function AuditCapture({
                     </button>
                   ))}
                 </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="Caption (optional)"
-                    defaultValue={photo.caption ?? ""}
-                    onBlur={(e) => setCaption(photo, e.target.value.trim())}
-                    className="w-full rounded-[5px] border border-etch-soft px-3 py-2 text-sm outline-none focus:border-etch-bright"
-                  />
-                  <button
-                    onClick={() => rotatePhoto(photo)}
-                    disabled={rotating === photo.id}
-                    aria-label="Rotate photo"
-                    className="shrink-0 rounded-[5px] border border-etch-soft px-3 py-2.5 text-gray-400 transition-transform active:scale-[0.95] disabled:opacity-50"
-                  >
-                    <RotateIcon
-                      className={`h-4 w-4 ${rotating === photo.id ? "animate-spin" : ""}`}
-                    />
-                  </button>
-                  <button
-                    onClick={() => deletePhoto(photo)}
-                    aria-label="Delete photo"
-                    className="shrink-0 rounded-[5px] border border-etch-soft px-3 py-2.5 text-gray-400 transition-transform active:scale-[0.95]"
-                  >
-                    <XIcon />
-                  </button>
-                </div>
+                <input
+                  type="text"
+                  placeholder="Caption (optional)"
+                  defaultValue={photo.caption ?? ""}
+                  onBlur={(e) => setCaption(photo, e.target.value.trim())}
+                  className="mt-2 w-full rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
+                />
               </div>
             </div>
           ))}

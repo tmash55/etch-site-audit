@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { requireUser } from "@/lib/supabase/server";
 import SignOutButton from "@/components/SignOutButton";
-import MobileNav from "@/components/MobileNav";
+import TabBar from "@/components/TabBar";
 import { ThemeToggleButton } from "@/components/ThemeToggle";
 
 export default async function AppLayout({
@@ -53,12 +53,15 @@ export default async function AppLayout({
             <ThemeToggleButton />
             <SignOutButton />
           </nav>
-          <MobileNav />
+          <span className="sm:hidden">
+            <ThemeToggleButton />
+          </span>
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-4 safe-bottom">
         {children}
       </main>
+      <TabBar />
     </div>
   );
 }

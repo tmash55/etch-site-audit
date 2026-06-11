@@ -65,7 +65,11 @@ body {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.nav-sheet { animation: nav-slide-in 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes nav-slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.nav-sheet { animation: nav-slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
 .nav-backdrop { animation: nav-fade-in 0.2s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .nav-sheet, .nav-backdrop { animation: none; }

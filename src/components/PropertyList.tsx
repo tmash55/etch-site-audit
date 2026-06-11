@@ -32,14 +32,35 @@ function groupFor(audit: Audit | undefined): StatusGroup {
   return "in_progress";
 }
 
+// komoot-style row badges: status readable at a glance, not buried in text.
+function statusBadge(audit: Audit | undefined): { label: string; cls: string } {
+  if (!audit) return { label: "To Do", cls: "bg-etch-soft text-gray-500" };
+  switch (audit.status) {
+    case "draft":
+      return { label: "Draft", cls: "bg-amber-100 text-amber-800" };
+    case "generated":
+    case "pending_approval":
+      return { label: "In Review", cls: "bg-etch-bright/15 text-etch-mid" };
+    case "approved":
+      return {
+        label: "Ready",
+        cls: "bg-etch-deep/10 text-etch-deep dark:bg-etch-bright/15 dark:text-etch-bright",
+      };
+    default:
+      return { label: "Sent", cls: "bg-emerald-100 text-emerald-800" };
+  }
+}
+
 export default function PropertyList({
   properties,
   auditsByProperty,
   tagsByProperty,
+  photoByProperty = {},
 }: {
   properties: Property[];
   auditsByProperty: Record<string, Audit>;
   tagsByProperty: Record<string, string[]>;
+  photoByProperty?: Record<string, string>;
 }) {
   const [query, setQuery] = useState("");
   const [activeTag, setActiveTag] = useState<string | null>(null);
@@ -196,16 +217,27 @@ export default function PropertyList({
             <ul className="divide-y divide-etch-soft">
               {items.map((p) => {
                 const tags = tagsByProperty[p.id] ?? [];
+                const photo = photoByProperty[p.id];
+                const badge = statusBadge(auditsByProperty[p.id]);
                 return (
                   <li key={p.id}>
                     <Link
                       href={`/properties/${p.id}`}
-                      className="flex min-h-[60px] items-center gap-3 py-3 active:bg-etch-soft/50"
+                      className="flex min-h-[72px] items-center gap-3 py-2.5 active:bg-etch-soft/50"
                     >
-                      <span
-                        className={`h-3 w-3 shrink-0 rounded-full ${GROUP_DOT[group]}`}
-                        aria-hidden
-                      />
+                      {photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={photo}
+                          alt=""
+                          loading="lazy"
+                          className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-etch-bright/15 text-lg font-extrabold text-etch-mid">
+                          {p.name.charAt(0)}
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold">{p.name}</p>
                         <p className="truncate text-sm text-gray-500">
@@ -224,6 +256,11 @@ export default function PropertyList({
                           </span>
                         )}
                       </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${badge.cls}`}
+                      >
+                        {badge.label}
+                      </span>
                     </Link>
                   </li>
                 );

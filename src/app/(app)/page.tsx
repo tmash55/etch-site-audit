@@ -24,6 +24,7 @@ export default async function DashboardPage() {
     { data: trendAudits },
     { count: pdfsThisMonth },
     { count: photosThisMonth },
+    { data: recentPhotos },
   ] = await Promise.all([
     supabase.from("users").select("name").eq("id", user.id).single(),
     supabase
@@ -45,6 +46,11 @@ export default async function DashboardPage() {
       .from("audit_photos")
       .select("*", { count: "exact", head: true })
       .gte("created_at", month),
+    supabase
+      .from("audit_photos")
+      .select("storage_url, created_at, audits(property_id)")
+      .order("created_at", { ascending: false })
+      .limit(400),
   ]);
 
   const tagsByProperty: Record<string, string[]> = Object.fromEntries(
@@ -77,6 +83,16 @@ export default async function DashboardPage() {
   }));
   const trendMax = Math.max(1, ...trend.map((t) => t.count));
 
+  // Latest audit photo per property — komoot-style row thumbnails.
+  const photoByProperty: Record<string, string> = {};
+  for (const p of (recentPhotos ?? []) as unknown as {
+    storage_url: string;
+    audits: { property_id: string } | null;
+  }[]) {
+    const pid = p.audits?.property_id;
+    if (pid && !(pid in photoByProperty)) photoByProperty[pid] = p.storage_url;
+  }
+
   const firstName = profile?.name?.split(" ")[0] ?? "there";
   const RING_C = 2 * Math.PI * 30;
 
@@ -98,7 +114,7 @@ export default async function DashboardPage() {
         </div>
         <Link
           href="/audits/new"
-          className="shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-etch-bright/25 transition-transform active:scale-[0.96]"
+          className="hidden shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-etch-bright/25 transition-transform active:scale-[0.96] sm:inline-block"
         >
           + New Audit
         </Link>
@@ -204,6 +220,7 @@ export default async function DashboardPage() {
           properties={(properties ?? []) as Property[]}
           auditsByProperty={Object.fromEntries(auditByProperty)}
           tagsByProperty={tagsByProperty}
+          photoByProperty={photoByProperty}
         />
       </div>
 

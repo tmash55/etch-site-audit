@@ -9,6 +9,7 @@ import {
 } from "@/lib/types";
 import { startAudit } from "./actions";
 import PropertyMeta from "@/components/PropertyMeta";
+import { MailIcon, MapPinIcon, PhoneIcon } from "@/components/icons";
 
 export default async function PropertyPage({
   params,
@@ -83,10 +84,51 @@ export default async function PropertyPage({
           {property.address_line_2 ? `, ${property.address_line_2}` : ""},{" "}
           {property.city}, {property.state} {property.postal_code}
         </p>
-        <p className="mt-2 text-sm text-gray-500">
-          Owner: <span className="text-etch-ink">{property.owner_contact_name}</span>{" "}
-          · {property.owner_contact_email}
+      </div>
+
+      {/* Owner contact — call, email, or navigate in one tap. */}
+      <div className="mt-4 rounded-2xl border border-etch-soft p-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+          Owner
         </p>
+        <p className="mt-1 font-bold">{property.owner_contact_name}</p>
+        <p className="truncate text-sm text-gray-500">
+          {property.owner_contact_email}
+        </p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {property.owner_contact_phone ? (
+            <a
+              href={`tel:${property.owner_contact_phone}`}
+              className="flex flex-col items-center gap-1 rounded-xl bg-etch-bright/10 py-3 text-etch-mid transition-transform active:scale-[0.96]"
+            >
+              <PhoneIcon className="h-5 w-5" />
+              <span className="text-[11px] font-bold">Call</span>
+            </a>
+          ) : (
+            <span className="flex flex-col items-center gap-1 rounded-xl bg-etch-soft py-3 text-gray-400">
+              <PhoneIcon className="h-5 w-5" />
+              <span className="text-[11px] font-bold">No phone</span>
+            </span>
+          )}
+          <a
+            href={`mailto:${property.owner_contact_email}`}
+            className="flex flex-col items-center gap-1 rounded-xl bg-etch-bright/10 py-3 text-etch-mid transition-transform active:scale-[0.96]"
+          >
+            <MailIcon className="h-5 w-5" />
+            <span className="text-[11px] font-bold">Email</span>
+          </a>
+          <a
+            href={`https://maps.apple.com/?q=${encodeURIComponent(
+              `${property.address_line_1}, ${property.city}, ${property.state} ${property.postal_code}`
+            )}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex flex-col items-center gap-1 rounded-xl bg-etch-bright/10 py-3 text-etch-mid transition-transform active:scale-[0.96]"
+          >
+            <MapPinIcon className="h-5 w-5" />
+            <span className="text-[11px] font-bold">Directions</span>
+          </a>
+        </div>
       </div>
 
       <PropertyMeta
