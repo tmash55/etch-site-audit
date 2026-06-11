@@ -370,10 +370,13 @@ const CSS = `
 
   /* Content */
   .body-copy { font-size: 12.5px; line-height: 1.75; margin: 0.25in 0 0.3in; }
-  .photo-grid { display: flex; gap: 0.3in; margin: 0.3in 0 0.35in; }
+  .photo-grid { display: flex; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: flex-start; }
   .photo-card { flex: 1; min-width: 0; }
+  /* Natural orientation: photos render at their own aspect ratio inside
+     width/height caps — portrait stays portrait, landscape stays
+     landscape, nothing is stretched or cropped. */
   .photo-card img {
-    width: 100%; height: 2.9in; object-fit: cover; display: block;
+    max-width: 100%; max-height: 2.9in; width: auto; height: auto; display: block;
   }
   .photo-card figcaption {
     margin-top: 7px; font-size: 10.5px; font-weight: 600;

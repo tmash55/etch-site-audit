@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { compressImage } from "@/lib/images";
+import { rotateAuditPhoto } from "@/lib/photos";
 import { formatAuditMonth } from "@/lib/dates";
 import {
   PHOTO_CATEGORY_LABELS,
@@ -17,10 +18,13 @@ import {
   type ReportTemplate,
 } from "@/lib/types";
 import VoiceRecorder from "./VoiceRecorder";
+import AutoTextarea from "@/components/AutoTextarea";
 import {
   CameraIcon,
   CheckIcon,
+  ChevronDownIcon,
   PhotoIcon,
+  RotateIcon,
   SparkleIcon,
   XIcon,
 } from "@/components/icons";
@@ -58,6 +62,7 @@ export default function AuditCapture({
     audit.template ?? "standard"
   );
   const [uploading, setUploading] = useState(0);
+  const [rotating, setRotating] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -130,6 +135,21 @@ export default function AuditCapture({
     setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     await supabase.from("audit_photos").delete().eq("id", photo.id);
     await supabase.storage.from("audit-photos").remove([photo.storage_path]);
+  }
+
+  async function rotatePhoto(photo: AuditPhoto) {
+    setRotating(photo.id);
+    setError(null);
+    try {
+      const updated = await rotateAuditPhoto(supabase, photo);
+      setPhotos((prev) =>
+        prev.map((p) => (p.id === photo.id ? { ...p, ...updated } : p))
+      );
+    } catch {
+      setError("Could not rotate the photo. Check your connection and retry.");
+    } finally {
+      setRotating(null);
+    }
   }
 
   // ---- notes ----
@@ -316,6 +336,16 @@ export default function AuditCapture({
                     className="w-full rounded-[5px] border border-etch-soft px-3 py-2 text-sm outline-none focus:border-etch-bright"
                   />
                   <button
+                    onClick={() => rotatePhoto(photo)}
+                    disabled={rotating === photo.id}
+                    aria-label="Rotate photo"
+                    className="shrink-0 rounded-[5px] border border-etch-soft px-3 py-2.5 text-gray-400 transition-transform active:scale-[0.95] disabled:opacity-50"
+                  >
+                    <RotateIcon
+                      className={`h-4 w-4 ${rotating === photo.id ? "animate-spin" : ""}`}
+                    />
+                  </button>
+                  <button
                     onClick={() => deletePhoto(photo)}
                     aria-label="Delete photo"
                     className="shrink-0 rounded-[5px] border border-etch-soft px-3 py-2.5 text-gray-400 transition-transform active:scale-[0.95]"
@@ -348,18 +378,18 @@ export default function AuditCapture({
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
               Voice Transcript
             </p>
-            <textarea
+            <AutoTextarea
               value={note.transcript}
               onChange={(e) => saveNotes({ transcript: e.target.value })}
               rows={5}
-              className="mt-1 w-full resize-y bg-transparent text-sm outline-none"
+              className="mt-1 w-full bg-transparent text-sm outline-none"
             />
           </div>
         )}
 
-        <textarea
+        <AutoTextarea
           placeholder="Type additional notes — what looks good, what needs attention, enhancement ideas…"
-          defaultValue={note.raw_text ?? ""}
+          value={note.raw_text ?? ""}
           onChange={(e) => saveNotes({ raw_text: e.target.value })}
           rows={5}
           className="mt-3 w-full rounded-xl border border-etch-soft p-3 text-base outline-none focus:border-etch-bright"
@@ -372,39 +402,23 @@ export default function AuditCapture({
         <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
           Report Template
         </h2>
-        <div className="mt-3 space-y-2">
-          {REPORT_TEMPLATES.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              onClick={() => selectTemplate(t.value)}
-              className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
-                template === t.value
-                  ? "border-etch-bright bg-etch-bright/5"
-                  : "border-etch-soft"
-              }`}
-            >
-              <span
-                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                  template === t.value
-                    ? "border-etch-bright"
-                    : "border-gray-300"
-                }`}
-                aria-hidden
-              >
-                {template === t.value && (
-                  <span className="h-2 w-2 rounded-full bg-etch-bright" />
-                )}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-bold">{t.label}</span>
-                <span className="block text-xs leading-relaxed text-gray-500">
-                  {t.description}
-                </span>
-              </span>
-            </button>
-          ))}
+        <div className="relative mt-3">
+          <select
+            value={template}
+            onChange={(e) => selectTemplate(e.target.value as ReportTemplate)}
+            className="w-full appearance-none rounded-[5px] border border-etch-soft bg-white px-4 py-3.5 pr-10 text-base font-semibold outline-none focus:border-etch-bright"
+          >
+            {REPORT_TEMPLATES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
         </div>
+        <p className="mt-1.5 text-xs text-gray-400">
+          {REPORT_TEMPLATES.find((t) => t.value === template)?.description}
+        </p>
       </section>
 
       {error && (

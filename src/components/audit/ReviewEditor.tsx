@@ -20,8 +20,11 @@ import {
   ChevronUpIcon,
   EyeIcon,
   RefreshIcon,
+  RotateIcon,
   SaveIcon,
 } from "@/components/icons";
+import AutoTextarea from "@/components/AutoTextarea";
+import { rotateAuditPhoto } from "@/lib/photos";
 
 const CATEGORIES: PhotoCategory[] = [
   "looks_good",
@@ -48,6 +51,7 @@ export default function ReviewEditor({
   const [copy, setCopy] = useState<ReportCopy>(report.generated_copy_json!);
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
   const [busy, setBusy] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
@@ -192,6 +196,21 @@ export default function ReviewEditor({
     );
   }
 
+  async function rotatePhoto(photo: AuditPhoto) {
+    setRotating(photo.id);
+    setError(null);
+    try {
+      const updated = await rotateAuditPhoto(supabase, photo);
+      setPhotos((prev) =>
+        prev.map((p) => (p.id === photo.id ? { ...p, ...updated } : p))
+      );
+    } catch {
+      setError("Could not rotate the photo. Check your connection and retry.");
+    } finally {
+      setRotating(null);
+    }
+  }
+
   function setPhotoCaption(id: string, caption: string) {
     setCopy((prev) => ({
       ...prev,
@@ -261,7 +280,7 @@ export default function ReviewEditor({
       {/* Summary */}
       <section className="mt-6">
         <label className={sectionLabel}>Executive Summary</label>
-        <textarea
+        <AutoTextarea
           value={copy.executive_summary}
           onChange={(e) => patchCopy({ executive_summary: e.target.value })}
           rows={3}
@@ -299,7 +318,7 @@ export default function ReviewEditor({
           }
           className={inputClass}
         />
-        <textarea
+        <AutoTextarea
           value={copy.looks_good.body}
           onChange={(e) =>
             patchCopy({ looks_good: { ...copy.looks_good, body: e.target.value } })
@@ -321,7 +340,7 @@ export default function ReviewEditor({
           }
           className={inputClass}
         />
-        <textarea
+        <AutoTextarea
           value={copy.improvements.body}
           onChange={(e) =>
             patchCopy({
@@ -334,7 +353,7 @@ export default function ReviewEditor({
         <label className={`${sectionLabel} mt-3 block`}>
           Recommended Actions (one per line)
         </label>
-        <textarea
+        <AutoTextarea
           value={copy.improvements.action_items.join("\n")}
           onChange={(e) =>
             patchCopy({
@@ -356,7 +375,7 @@ export default function ReviewEditor({
         <label className={sectionLabel}>Enhancement Recommendations</label>
         {copy.enhancements ? (
           <>
-            <textarea
+            <AutoTextarea
               value={copy.enhancements.body}
               onChange={(e) =>
                 patchCopy({
@@ -382,7 +401,7 @@ export default function ReviewEditor({
                   }}
                   className="w-full text-sm font-bold outline-none"
                 />
-                <textarea
+                <AutoTextarea
                   value={r.description}
                   onChange={(e) => {
                     const recs = [...copy.enhancements!.recommendations];
@@ -466,6 +485,16 @@ export default function ReviewEditor({
                   <ChevronUpIcon />
                 </button>
                 <button
+                  onClick={() => rotatePhoto(p)}
+                  disabled={rotating === p.id}
+                  className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92] disabled:opacity-50"
+                  aria-label="Rotate photo"
+                >
+                  <RotateIcon
+                    className={`h-4 w-4 ${rotating === p.id ? "animate-spin" : ""}`}
+                  />
+                </button>
+                <button
                   onClick={() => movePhoto(i, 1)}
                   className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
                   aria-label="Move down"
@@ -481,7 +510,7 @@ export default function ReviewEditor({
       {/* Email */}
       <section className="mt-6">
         <label className={sectionLabel}>Email to Owner</label>
-        <textarea
+        <AutoTextarea
           value={copy.email_body}
           onChange={(e) => patchCopy({ email_body: e.target.value })}
           rows={6}

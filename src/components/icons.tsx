@@ -104,6 +104,14 @@ export function RefreshIcon({ className = "h-5 w-5" }: IconProps) {
   );
 }
 
+export function RotateIcon({ className = "h-5 w-5" }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={`${base} ${className}`} aria-hidden>
+      <path d="M21 8a9 9 0 1 0 .5 4.5M21 3v5h-5" />
+    </svg>
+  );
+}
+
 export function EyeIcon({ className = "h-5 w-5" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={`${base} ${className}`} aria-hidden>
