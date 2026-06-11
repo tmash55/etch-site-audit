@@ -1,16 +1,51 @@
 @import "tailwindcss";
 
+/* Manual light/dark switching: `dark:` utilities key off the .dark class,
+   which a pre-paint script sets from localStorage or the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-etch-deep: #0c5f78;
   --color-etch-mid: #0f8cb1;
   --color-etch-bright: #0fa9da;
   --color-etch-ink: #1f1f1f;
   --color-etch-soft: #f6f6f6;
+  /* Semantic surfaces — flip in .dark below */
+  --color-page: #ffffff;
+  --color-surface: #ffffff;
   --font-sans: var(--font-montserrat), system-ui, sans-serif;
 }
 
+/* Dark theme: separate neutral scale, not an inversion. Off-black page,
+   slightly lifted surfaces, brightened (still desaturated) accents. */
+.dark {
+  --color-page: #101010;
+  --color-surface: #1a1a1a;
+  --color-etch-soft: #272727;
+  --color-etch-ink: #ededed;
+  --color-etch-mid: #3db5dd;
+  /* Neutral text ramp re-pointed for dark backgrounds */
+  --color-gray-300: #4a4a4a;
+  --color-gray-400: #8c8c8c;
+  --color-gray-500: #a6a6a6;
+  --color-gray-600: #c4c4c4;
+  --color-gray-700: #d8d8d8;
+  /* Status tints: dark-tinted fills with lifted text */
+  --color-emerald-50: #0d2b21;
+  --color-emerald-100: #123528;
+  --color-emerald-200: #1e4f3b;
+  --color-emerald-800: #5fd3a5;
+  --color-amber-100: #3a2d0f;
+  --color-amber-700: #e6b45c;
+  --color-amber-800: #edc06d;
+  --color-red-50: #331316;
+  --color-red-100: #44191e;
+  --color-red-500: #f47c74;
+  --color-red-700: #f2948e;
+}
+
 body {
-  background: #ffffff;
+  background: var(--color-page);
   color: var(--color-etch-ink);
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;

@@ -18,8 +18,8 @@ export const metadata: Metadata = {
     title: "Etch Audit",
   },
   icons: {
-    icon: "/icons/favicon-32.png",
-    apple: "/icons/icon-180.png",
+    icon: "/favicon-32.png",
+    apple: "/apple-touch-icon.png",
   },
 };
 
@@ -30,14 +30,27 @@ export const viewport: Viewport = {
   // Required for env(safe-area-inset-*) to resolve on iOS — without it the
   // home-indicator area overlays bottom action bars in the installed PWA.
   viewportFit: "cover",
-  themeColor: "#0fa9da",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#101010" },
+  ],
 };
+
+// Applies the saved (or system) theme before first paint to avoid a flash.
+const themeInit = `try{var t=localStorage.theme;var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)}catch(e){}`;
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${montserrat.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

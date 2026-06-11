@@ -101,7 +101,7 @@ export default function VoiceRecorder({
       {state === "recording" && (
         <div className="fixed inset-0 z-40">
           <div className="absolute inset-0 bg-black/30" aria-hidden />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white px-6 pt-6 text-center shadow-[0_-8px_30px_rgba(0,0,0,0.12)] safe-bottom">
+          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-surface px-6 pt-6 text-center shadow-[0_-8px_30px_rgba(0,0,0,0.12)] safe-bottom">
             <p className="text-base font-bold">Voice Note</p>
             <div
               className="mt-6 flex h-12 items-center justify-center gap-[5px]"

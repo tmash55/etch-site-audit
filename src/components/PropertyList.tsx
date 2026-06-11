@@ -126,7 +126,7 @@ export default function PropertyList({
         placeholder="Search properties…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="mb-3 w-full rounded-[5px] border border-etch-soft bg-etch-soft/60 px-4 py-3 text-base outline-none focus:border-etch-bright focus:bg-white"
+        className="mb-3 w-full rounded-[5px] border border-etch-soft bg-etch-soft/60 px-4 py-3 text-base outline-none focus:border-etch-bright focus:bg-surface"
       />
 
       {/* Status filter pills (Linear-style) */}
@@ -175,7 +175,7 @@ export default function PropertyList({
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-transform active:scale-[0.95] ${
                   activeTag === tag
                     ? "bg-etch-bright text-white"
-                    : "bg-etch-bright/10 text-etch-deep"
+                    : "bg-etch-bright/10 text-etch-deep dark:text-etch-bright"
                 }`}
               >
                 {tag}
@@ -216,7 +216,7 @@ export default function PropertyList({
                             {tags.map((t) => (
                               <span
                                 key={t}
-                                className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep"
+                                className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep dark:text-etch-bright"
                               >
                                 {t}
                               </span>
@@ -275,7 +275,7 @@ export default function PropertyList({
                             {tags.map((t) => (
                               <span
                                 key={t}
-                                className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep"
+                                className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep dark:text-etch-bright"
                               >
                                 {t}
                               </span>

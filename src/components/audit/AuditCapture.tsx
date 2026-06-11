@@ -244,7 +244,7 @@ export default function AuditCapture({
           {hasNotes ? "Notes added" : "Notes needed"}
         </span>
         {photos.length > 0 && hasNotes && (
-          <span className="flex items-center gap-1.5 rounded-full bg-etch-bright/10 px-3 py-1.5 text-xs font-semibold text-etch-deep">
+          <span className="flex items-center gap-1.5 rounded-full bg-etch-bright/10 px-3 py-1.5 text-xs font-semibold text-etch-deep dark:text-etch-bright">
             Ready to generate
           </span>
         )}
@@ -406,7 +406,7 @@ export default function AuditCapture({
           <select
             value={template}
             onChange={(e) => selectTemplate(e.target.value as ReportTemplate)}
-            className="w-full appearance-none rounded-[5px] border border-etch-soft bg-white px-4 py-3.5 pr-10 text-base font-semibold outline-none focus:border-etch-bright"
+            className="w-full appearance-none rounded-[5px] border border-etch-soft bg-surface px-4 py-3.5 pr-10 text-base font-semibold outline-none focus:border-etch-bright"
           >
             {REPORT_TEMPLATES.map((t) => (
               <option key={t.value} value={t.value}>
@@ -431,7 +431,7 @@ export default function AuditCapture({
       <div className="h-28" aria-hidden />
       {/* Fixed bottom bar: sticky doesn't pin reliably on iOS Safari, and
           viewport-fit=cover + safe-bottom keeps it above the home indicator. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-white/95 px-4 pt-3 backdrop-blur safe-bottom">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
         <button
           onClick={generateReport}
           disabled={generating || uploading > 0}

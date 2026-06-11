@@ -248,7 +248,7 @@ export default function ReviewEditor({
             Email delivery is in preview mode (no provider configured yet), so
             nothing was actually sent. Here&apos;s what the owner will receive:
           </p>
-          <div className="mt-3 rounded-lg bg-white p-3 text-sm">
+          <div className="mt-3 rounded-lg bg-surface p-3 text-sm">
             <p>
               <span className="font-semibold">To:</span> {sentPreview.to}
             </p>
@@ -533,14 +533,14 @@ export default function ReviewEditor({
       {/* Fixed bottom bar: sticky doesn't pin reliably on iOS Safari, and
           viewport-fit=cover + safe-bottom keeps it above the home indicator.
           One prominent send pill; utilities are circular icon buttons. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-white/95 px-4 pt-3 backdrop-blur safe-bottom">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
         {previewUrl && (
           <a
             href={previewUrl}
             target="_blank"
             rel="noreferrer"
             onClick={() => setPreviewUrl(null)}
-            className="mx-auto mb-2.5 flex max-w-3xl items-center justify-center gap-2 rounded-xl bg-etch-bright/10 py-3 text-sm font-bold text-etch-deep transition-transform active:scale-[0.98]"
+            className="mx-auto mb-2.5 flex max-w-3xl items-center justify-center gap-2 rounded-xl bg-etch-bright/10 py-3 text-sm font-bold text-etch-deep dark:text-etch-bright transition-transform active:scale-[0.98]"
           >
             <EyeIcon className="h-4 w-4" /> PDF ready — tap to open preview
           </a>
@@ -605,7 +605,7 @@ export default function ReviewEditor({
 
       {/* Send celebration — the "finished before the truck" moment. */}
       {celebrating && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white px-8 text-center">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-surface px-8 text-center">
           <span className="flex h-24 w-24 items-center justify-center rounded-[32%] bg-gradient-to-br from-etch-bright to-etch-deep shadow-xl shadow-etch-bright/30 ring-8 ring-etch-bright/10">
             <CheckIcon className="h-11 w-11 text-white" />
           </span>

@@ -104,7 +104,7 @@ export default function PropertyMeta({
           {tags.map((tag) => (
             <span
               key={tag.id}
-              className="inline-flex items-center gap-1 rounded-full bg-etch-bright/10 py-1 pl-3 pr-1.5 text-xs font-semibold text-etch-deep"
+              className="inline-flex items-center gap-1 rounded-full bg-etch-bright/10 py-1 pl-3 pr-1.5 text-xs font-semibold text-etch-deep dark:text-etch-bright"
             >
               {tag.name}
               <button

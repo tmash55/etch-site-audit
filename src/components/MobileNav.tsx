@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import SignOutButton from "./SignOutButton";
+import { ThemeToggleSegmented } from "./ThemeToggle";
 import { MenuIcon, XIcon } from "./icons";
 
 const LINKS = [
@@ -37,7 +38,7 @@ export default function MobileNav() {
             onClick={() => setOpen(false)}
             className="nav-backdrop absolute inset-0 bg-black/30"
           />
-          <div className="nav-sheet absolute right-0 top-0 flex h-full w-72 flex-col bg-white shadow-xl">
+          <div className="nav-sheet absolute right-0 top-0 flex h-full w-72 flex-col bg-surface shadow-xl">
             <div className="flex h-14 items-center justify-between border-b border-etch-soft pl-6 pr-3">
               <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-etch-ink">
                 Site Audit
@@ -62,7 +63,8 @@ export default function MobileNav() {
                 </Link>
               ))}
             </nav>
-            <div className="border-t border-etch-soft px-6 py-4 safe-bottom">
+            <div className="space-y-4 border-t border-etch-soft px-6 py-4 safe-bottom">
+              <ThemeToggleSegmented />
               <SignOutButton />
             </div>
           </div>

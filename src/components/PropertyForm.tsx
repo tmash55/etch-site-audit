@@ -5,7 +5,7 @@ import type { Property } from "@/lib/types";
 import type { PropertyFormState } from "@/app/(app)/properties/actions";
 
 const inputBare =
-  "rounded-[5px] border border-etch-soft bg-white px-4 py-3 text-base outline-none focus:border-etch-bright";
+  "rounded-[5px] border border-etch-soft bg-surface px-4 py-3 text-base outline-none focus:border-etch-bright";
 const inputClass = `w-full ${inputBare}`;
 const labelClass =
   "mb-1.5 block text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400";

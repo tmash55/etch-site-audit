@@ -45,11 +45,20 @@ function LoginForm() {
       <div className="w-full max-w-sm">
         <div className="mb-10 flex flex-col items-center">
           <Image
-            src="/etch-logo.png"
+            src="/brand/etch-logo-ui-light.png"
             alt="Etch Outdoor Living"
             width={136}
             height={80}
             priority
+            className="dark:hidden"
+          />
+          <Image
+            src="/brand/etch-logo-ui-dark.png"
+            alt="Etch Outdoor Living"
+            width={136}
+            height={80}
+            priority
+            className="hidden dark:block"
           />
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.35em] text-etch-ink">
             Site Audit
@@ -71,7 +80,7 @@ function LoginForm() {
             placeholder="Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-[5px] border border-etch-soft bg-white px-4 py-3.5 text-base outline-none focus:border-etch-bright"
+            className="w-full rounded-[5px] border border-etch-soft bg-surface px-4 py-3.5 text-base outline-none focus:border-etch-bright"
           />
           <input
             type="password"
@@ -80,7 +89,7 @@ function LoginForm() {
             placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-[5px] border border-etch-soft bg-white px-4 py-3.5 text-base outline-none focus:border-etch-bright"
+            className="w-full rounded-[5px] border border-etch-soft bg-surface px-4 py-3.5 text-base outline-none focus:border-etch-bright"
           />
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button

@@ -121,7 +121,7 @@ export default function ActivityFeed({
         <select
           value={activeProperty}
           onChange={(e) => setActiveProperty(e.target.value)}
-          className="mb-4 w-full appearance-none rounded-[5px] border border-etch-soft bg-white px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-etch-bright sm:max-w-xs"
+          className="mb-4 w-full appearance-none rounded-[5px] border border-etch-soft bg-surface px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-etch-bright sm:max-w-xs"
         >
           <option value="">All properties</option>
           {propertyNames.map((name) => (
@@ -146,7 +146,7 @@ export default function ActivityFeed({
               {items.map((entry) => (
                 <li key={entry.key} className="relative pb-5 pl-6">
                   <span
-                    className={`absolute -left-[13px] top-0.5 flex h-6 w-6 items-center justify-center rounded-full ring-4 ring-white ${
+                    className={`absolute -left-[13px] top-0.5 flex h-6 w-6 items-center justify-center rounded-full ring-4 ring-page ${
                       entry.type === "email"
                         ? "bg-etch-bright text-white"
                         : "bg-etch-soft text-gray-500"

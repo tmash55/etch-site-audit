@@ -6,7 +6,7 @@ import Link from "next/link";
 import { signUp, type SignUpState } from "./actions";
 
 const inputClass =
-  "w-full rounded-[5px] border border-etch-soft bg-white px-4 py-3.5 text-base outline-none focus:border-etch-bright";
+  "w-full rounded-[5px] border border-etch-soft bg-surface px-4 py-3.5 text-base outline-none focus:border-etch-bright";
 
 export default function SignUpPage() {
   const [state, formAction, pending] = useActionState<SignUpState, FormData>(
@@ -19,11 +19,20 @@ export default function SignUpPage() {
       <div className="w-full max-w-sm">
         <div className="mb-10 flex flex-col items-center">
           <Image
-            src="/etch-logo.png"
+            src="/brand/etch-logo-ui-light.png"
             alt="Etch Outdoor Living"
             width={136}
             height={80}
             priority
+            className="dark:hidden"
+          />
+          <Image
+            src="/brand/etch-logo-ui-dark.png"
+            alt="Etch Outdoor Living"
+            width={136}
+            height={80}
+            priority
+            className="hidden dark:block"
           />
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.35em] text-etch-ink">
             Site Audit

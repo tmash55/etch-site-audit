@@ -4,6 +4,7 @@ import Image from "next/image";
 import { requireUser } from "@/lib/supabase/server";
 import SignOutButton from "@/components/SignOutButton";
 import MobileNav from "@/components/MobileNav";
+import { ThemeToggleButton } from "@/components/ThemeToggle";
 
 export default async function AppLayout({
   children,
@@ -13,15 +14,24 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 border-b border-etch-soft bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-etch-soft bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
           <Link href="/" className="flex items-center gap-2.5">
             <Image
-              src="/etch-logo.png"
+              src="/brand/etch-logo-ui-light.png"
               alt="Etch"
               width={51}
               height={30}
               priority
+              className="dark:hidden"
+            />
+            <Image
+              src="/brand/etch-logo-ui-dark.png"
+              alt="Etch"
+              width={51}
+              height={30}
+              priority
+              className="hidden dark:block"
             />
             <span className="hidden text-[10px] font-bold uppercase tracking-[0.3em] text-etch-ink sm:inline">
               Site Audit
@@ -40,6 +50,7 @@ export default async function AppLayout({
             >
               Activity
             </Link>
+            <ThemeToggleButton />
             <SignOutButton />
           </nav>
           <MobileNav />
