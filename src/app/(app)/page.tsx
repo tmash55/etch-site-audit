@@ -8,10 +8,7 @@ import {
   shortMonth,
 } from "@/lib/dates";
 import PropertyList from "@/components/PropertyList";
-import { ArrowRightIcon } from "@/components/icons";
 import type { Audit, Property } from "@/lib/types";
-
-const IN_PROGRESS_STATUSES = new Set(["draft", "generated", "pending_approval"]);
 
 export default async function DashboardPage() {
   const { supabase, user } = await requireUser();
@@ -80,12 +77,6 @@ export default async function DashboardPage() {
   }));
   const trendMax = Math.max(1, ...trend.map((t) => t.count));
 
-  const nextProperty =
-    (properties ?? []).find((p) => !auditByProperty.has(p.id)) ??
-    (properties ?? []).find((p) =>
-      IN_PROGRESS_STATUSES.has(auditByProperty.get(p.id)?.status ?? "")
-    );
-
   const firstName = profile?.name?.split(" ")[0] ?? "there";
   const RING_C = 2 * Math.PI * 30;
 
@@ -96,13 +87,21 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <div className="mb-5 mt-2 flex items-baseline justify-between">
-        <h1 className="text-2xl font-extrabold tracking-tight">
-          Hi {firstName}
-        </h1>
-        <p className="text-sm font-semibold text-gray-400">
-          {formatAuditMonth(month)}
-        </p>
+      <div className="mb-5 mt-2 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-extrabold tracking-tight">
+            Hi {firstName}
+          </h1>
+          <p className="text-sm font-semibold text-gray-400">
+            {formatAuditMonth(month)}
+          </p>
+        </div>
+        <Link
+          href="/audits/new"
+          className="shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-etch-bright/25 transition-transform active:scale-[0.96]"
+        >
+          + New Audit
+        </Link>
       </div>
 
       {/* Stat band — grouped by borders, not boxes */}
@@ -208,7 +207,7 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <div className="mt-8 space-y-4 pb-24 text-center">
+      <div className="mt-8 space-y-4 pb-10 text-center">
         <Link
           href="/properties/new"
           className="inline-block rounded-full border-2 border-etch-bright px-6 py-2.5 text-sm font-bold text-etch-mid transition-transform active:scale-[0.97]"
@@ -225,15 +224,6 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {nextProperty && remaining > 0 && (
-        <Link
-          href={`/properties/${nextProperty.id}`}
-          className="fixed right-4 z-30 flex items-center gap-2 rounded-full bg-etch-deep py-3.5 pl-5 pr-4 text-sm font-bold text-white shadow-lg shadow-etch-deep/30 transition-transform active:scale-[0.96]"
-          style={{ bottom: "calc(env(safe-area-inset-bottom) + 1.25rem)" }}
-        >
-          Next audit <ArrowRightIcon />
-        </Link>
-      )}
     </div>
   );
 }

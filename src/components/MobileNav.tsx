@@ -52,6 +52,13 @@ export default function MobileNav() {
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto px-6 py-2">
+              <Link
+                href="/audits/new"
+                onClick={() => setOpen(false)}
+                className="mb-2 mt-3 block rounded-full bg-etch-bright py-3 text-center text-base font-bold text-white transition-transform active:scale-[0.97]"
+              >
+                + New Audit
+              </Link>
               {LINKS.map((l) => (
                 <Link
                   key={l.href}
