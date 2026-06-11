@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Audit, Property } from "@/lib/types";
 import { PhotoIcon } from "@/components/icons";
@@ -185,50 +185,115 @@ export default function PropertyList({
         </div>
       )}
 
-      {sections.map(({ group, items }) => (
-        <section key={group} className="mb-1">
-          <h2 className="flex items-baseline gap-1.5 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
-            {GROUP_LABELS[group]}
-            <span className="font-semibold text-gray-300">{items.length}</span>
-          </h2>
-          <ul className="divide-y divide-etch-soft">
-            {items.map((p) => {
-              const tags = tagsByProperty[p.id] ?? [];
-              return (
-                <li key={p.id}>
-                  <Link
-                    href={`/properties/${p.id}`}
-                    className="flex min-h-[60px] items-center gap-3 py-3 active:bg-etch-soft/50"
-                  >
-                    <span
-                      className={`h-3 w-3 shrink-0 rounded-full ${GROUP_DOT[group]}`}
-                      aria-hidden
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{p.name}</p>
-                      <p className="truncate text-sm text-gray-500">
+      {/* Mobile: grouped list */}
+      <div className="md:hidden">
+        {sections.map(({ group, items }) => (
+          <section key={group} className="mb-1">
+            <h2 className="flex items-baseline gap-1.5 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+              {GROUP_LABELS[group]}
+              <span className="font-semibold text-gray-300">{items.length}</span>
+            </h2>
+            <ul className="divide-y divide-etch-soft">
+              {items.map((p) => {
+                const tags = tagsByProperty[p.id] ?? [];
+                return (
+                  <li key={p.id}>
+                    <Link
+                      href={`/properties/${p.id}`}
+                      className="flex min-h-[60px] items-center gap-3 py-3 active:bg-etch-soft/50"
+                    >
+                      <span
+                        className={`h-3 w-3 shrink-0 rounded-full ${GROUP_DOT[group]}`}
+                        aria-hidden
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">{p.name}</p>
+                        <p className="truncate text-sm text-gray-500">
+                          {p.address_line_1}, {p.city}
+                        </p>
+                        {tags.length > 0 && (
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {tags.map((t) => (
+                              <span
+                                key={t}
+                                className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      {/* Desktop: table */}
+      <div className="hidden md:block">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-etch-soft text-[10px] uppercase tracking-[0.18em] text-gray-400">
+              <th className="py-2.5 pr-3 font-bold">Property</th>
+              <th className="py-2.5 pr-3 font-bold">Address</th>
+              <th className="py-2.5 pr-3 font-bold">Tags</th>
+              <th className="whitespace-nowrap py-2.5 font-bold">This Month</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sections.map(({ group, items }) => (
+              <Fragment key={group}>
+                {items.map((p) => {
+                  const tags = tagsByProperty[p.id] ?? [];
+                  return (
+                    <tr
+                      key={p.id}
+                      className="border-b border-etch-soft transition-colors hover:bg-etch-soft/40"
+                    >
+                      <td className="py-0 pr-3">
+                        <Link
+                          href={`/properties/${p.id}`}
+                          className="flex items-center gap-2.5 py-3 font-semibold"
+                        >
+                          <span
+                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${GROUP_DOT[group]}`}
+                            aria-hidden
+                          />
+                          {p.name}
+                        </Link>
+                      </td>
+                      <td className="py-3 pr-3 text-sm text-gray-500">
                         {p.address_line_1}, {p.city}
-                      </p>
-                      {tags.length > 0 && (
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {tags.map((t) => (
-                            <span
-                              key={t}
-                              className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                      </td>
+                      <td className="py-3 pr-3">
+                        {tags.length > 0 && (
+                          <span className="flex flex-wrap gap-1">
+                            {tags.map((t) => (
+                              <span
+                                key={t}
+                                className="rounded-full bg-etch-bright/10 px-2 py-0.5 text-[10px] font-semibold text-etch-deep"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap py-3 text-sm font-semibold text-gray-600">
+                        {GROUP_LABELS[group]}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {filtered.length === 0 && (
         <p className="py-10 text-center text-sm text-gray-400">

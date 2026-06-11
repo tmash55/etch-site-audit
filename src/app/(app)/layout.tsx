@@ -22,11 +22,25 @@ export default async function AppLayout({
               height={30}
               priority
             />
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-etch-ink">
+            <span className="hidden text-[10px] font-bold uppercase tracking-[0.3em] text-etch-ink sm:inline">
               Site Audit
             </span>
           </Link>
-          <SignOutButton />
+          <nav className="flex items-center gap-4 sm:gap-5">
+            <Link
+              href="/reports"
+              className="text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid"
+            >
+              Reports
+            </Link>
+            <Link
+              href="/activity"
+              className="text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid"
+            >
+              Activity
+            </Link>
+            <SignOutButton />
+          </nav>
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-4 safe-bottom">

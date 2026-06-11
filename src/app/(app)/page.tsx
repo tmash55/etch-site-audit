@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
-import { currentAuditMonth, formatAuditMonth } from "@/lib/dates";
+import {
+  currentAuditMonth,
+  formatAuditMonth,
+  lastAuditMonths,
+  shortMonth,
+} from "@/lib/dates";
 import PropertyList from "@/components/PropertyList";
 import { ArrowRightIcon } from "@/components/icons";
 import type { Audit, Property } from "@/lib/types";
@@ -13,17 +18,37 @@ export default async function DashboardPage() {
   if (!user) redirect("/login");
 
   const month = currentAuditMonth();
+  const trendMonths = lastAuditMonths(6);
 
-  const [{ data: profile }, { data: properties }, { data: audits }] =
-    await Promise.all([
-      supabase.from("users").select("name").eq("id", user.id).single(),
-      supabase
-        .from("properties")
-        .select("*, property_tags(tags(id, name))")
-        .eq("active", true)
-        .order("name"),
-      supabase.from("audits").select("*").eq("audit_month", month),
-    ]);
+  const [
+    { data: profile },
+    { data: properties },
+    { data: audits },
+    { data: trendAudits },
+    { count: pdfsThisMonth },
+    { count: photosThisMonth },
+  ] = await Promise.all([
+    supabase.from("users").select("name").eq("id", user.id).single(),
+    supabase
+      .from("properties")
+      .select("*, property_tags(tags(id, name))")
+      .eq("active", true)
+      .order("name"),
+    supabase.from("audits").select("*").eq("audit_month", month),
+    supabase
+      .from("audits")
+      .select("audit_month, status")
+      .in("audit_month", trendMonths),
+    supabase
+      .from("reports")
+      .select("*", { count: "exact", head: true })
+      .not("pdf_url", "is", null)
+      .gte("created_at", month),
+    supabase
+      .from("audit_photos")
+      .select("*", { count: "exact", head: true })
+      .gte("created_at", month),
+  ]);
 
   const tagsByProperty: Record<string, string[]> = Object.fromEntries(
     (properties ?? []).map((p) => [
@@ -40,11 +65,21 @@ export default async function DashboardPage() {
   );
   const total = properties?.length ?? 0;
   const sent = (audits ?? []).filter((a: Audit) => a.status === "sent").length;
+  const ready = (audits ?? []).filter(
+    (a: Audit) => a.status === "approved"
+  ).length;
   const remaining = total - sent;
   const pct = total ? sent / total : 0;
 
-  // The property a PM should hit next: anything untouched this month,
-  // otherwise the first audit still sitting in progress.
+  const trend = trendMonths.map((m) => ({
+    month: m,
+    count: (trendAudits ?? []).filter(
+      (a: { audit_month: string; status: string }) =>
+        a.audit_month === m && a.status === "sent"
+    ).length,
+  }));
+  const trendMax = Math.max(1, ...trend.map((t) => t.count));
+
   const nextProperty =
     (properties ?? []).find((p) => !auditByProperty.has(p.id)) ??
     (properties ?? []).find((p) =>
@@ -52,69 +87,120 @@ export default async function DashboardPage() {
     );
 
   const firstName = profile?.name?.split(" ")[0] ?? "there";
-
-  // Progress ring geometry (r=30 → circumference ≈ 188.5)
   const RING_C = 2 * Math.PI * 30;
+
+  const statLabel =
+    "text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400";
+  const statNumber =
+    "text-2xl font-extrabold tracking-tight tabular-nums";
 
   return (
     <div>
-      <div className="mb-5 mt-2">
+      <div className="mb-5 mt-2 flex items-baseline justify-between">
         <h1 className="text-2xl font-extrabold tracking-tight">
           Hi {firstName}
         </h1>
+        <p className="text-sm font-semibold text-gray-400">
+          {formatAuditMonth(month)}
+        </p>
+      </div>
 
-        <div className="mt-4 flex items-center gap-4">
+      {/* Stat band — grouped by borders, not boxes */}
+      <div className="grid grid-cols-1 border-y border-etch-soft md:grid-cols-[1.6fr_1fr_1fr_1fr] md:divide-x md:divide-etch-soft">
+        <div className="flex items-center gap-4 py-4 md:pr-6">
           <svg
             viewBox="0 0 72 72"
-            className="h-[72px] w-[72px] shrink-0 -rotate-90"
+            className="h-16 w-16 shrink-0 -rotate-90"
             role="img"
             aria-label={`${sent} of ${total} reports sent`}
           >
+            <circle cx="36" cy="36" r="30" fill="none" strokeWidth="9" className="stroke-etch-soft" />
             <circle
-              cx="36"
-              cy="36"
-              r="30"
-              fill="none"
-              strokeWidth="9"
-              className="stroke-etch-soft"
-            />
-            <circle
-              cx="36"
-              cy="36"
-              r="30"
-              fill="none"
-              strokeWidth="9"
-              strokeLinecap="round"
+              cx="36" cy="36" r="30" fill="none" strokeWidth="9" strokeLinecap="round"
               strokeDasharray={RING_C}
               strokeDashoffset={RING_C * (1 - pct)}
               className="stroke-etch-bright transition-all duration-700"
             />
           </svg>
           <div className="min-w-0">
-            <p className="text-3xl font-extrabold tracking-tight">
+            <p className="text-3xl font-extrabold tracking-tight tabular-nums">
               {sent}
               <span className="text-gray-300"> / </span>
               {total}
-              <span className="ml-2 text-sm font-semibold text-gray-400">
-                sent
-              </span>
             </p>
             <p className="mt-0.5 text-sm text-gray-500">
               {total === 0
-                ? `${formatAuditMonth(month)} — no properties yet`
+                ? "no properties yet"
                 : remaining === 0
-                  ? `${formatAuditMonth(month)} complete. Every report is out.`
-                  : `${remaining} to go · ${formatAuditMonth(month)}`}
+                  ? "month complete — every report is out"
+                  : `reports sent · ${remaining} to go`}
             </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 divide-x divide-etch-soft border-t border-etch-soft md:contents">
+          <div className="py-4 md:px-6">
+            <p className={statLabel}>Ready to Send</p>
+            <p className={`${statNumber} mt-1`}>{ready}</p>
+          </div>
+          <div className="py-4 pl-4 md:px-6">
+            <p className={statLabel}>PDFs This Month</p>
+            <p className={`${statNumber} mt-1`}>{pdfsThisMonth ?? 0}</p>
+          </div>
+          <div className="py-4 pl-4 md:px-6">
+            <p className={statLabel}>Photos Captured</p>
+            <p className={`${statNumber} mt-1`}>{photosThisMonth ?? 0}</p>
           </div>
         </div>
       </div>
 
-      <PropertyList
-        properties={(properties ?? []) as Property[]}
-        auditsByProperty={Object.fromEntries(auditByProperty)}
-        tagsByProperty={tagsByProperty}
-      />
+      {/* Six-month trend */}
+      <div className="flex items-end justify-between gap-6 border-b border-etch-soft py-4">
+        <div className="min-w-0">
+          <p className={statLabel}>Reports Sent — Last 6 Months</p>
+          <p className="mt-1 hidden text-sm text-gray-500 sm:block">
+            {(() => {
+              const n = trend.reduce((s, t) => s + t.count, 0);
+              return `${n} client report${n === 1 ? "" : "s"} delivered since ${shortMonth(trendMonths[0])}.`;
+            })()}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-end gap-2.5 sm:gap-3.5">
+          {trend.map((t, i) => (
+            <div key={t.month} className="flex w-7 flex-col items-center gap-1 sm:w-9">
+              <span className="text-[10px] font-semibold tabular-nums text-gray-400">
+                {t.count}
+              </span>
+              <div className="flex h-14 w-full items-end">
+                <div
+                  className={`rise-bar w-full rounded-t-sm ${
+                    t.month === month ? "bg-etch-bright" : "bg-etch-deep/15"
+                  }`}
+                  style={{
+                    height: `${Math.max(6, (t.count / trendMax) * 100)}%`,
+                    animationDelay: `${i * 70}ms`,
+                  }}
+                />
+              </div>
+              <span
+                className={`text-[10px] font-semibold uppercase tracking-wide ${
+                  t.month === month ? "text-etch-mid" : "text-gray-400"
+                }`}
+              >
+                {shortMonth(t.month)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-6">
+        <PropertyList
+          properties={(properties ?? []) as Property[]}
+          auditsByProperty={Object.fromEntries(auditByProperty)}
+          tagsByProperty={tagsByProperty}
+        />
+      </div>
 
       <div className="mt-8 space-y-4 pb-24 text-center">
         <Link

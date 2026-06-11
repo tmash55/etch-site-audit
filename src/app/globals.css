@@ -21,6 +21,19 @@ body {
   padding-bottom: max(env(safe-area-inset-bottom), 1rem);
 }
 
+/* Dashboard trend bars rise in on load */
+@keyframes rise-in {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.rise-bar {
+  transform-origin: bottom;
+  animation: rise-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise-bar { animation: none; }
+}
+
 /* Live waveform bars in the voice-recording sheet */
 @keyframes waveform-pulse {
   0%, 100% { transform: scaleY(0.25); }
