@@ -21,6 +21,21 @@ body {
   padding-bottom: max(env(safe-area-inset-bottom), 1rem);
 }
 
+/* Mobile nav sheet */
+@keyframes nav-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes nav-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.nav-sheet { animation: nav-slide-in 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.nav-backdrop { animation: nav-fade-in 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-sheet, .nav-backdrop { animation: none; }
+}
+
 /* Dashboard trend bars rise in on load */
 @keyframes rise-in {
   from { transform: scaleY(0); }

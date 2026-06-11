@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { requireUser } from "@/lib/supabase/server";
 import SignOutButton from "@/components/SignOutButton";
+import MobileNav from "@/components/MobileNav";
 
 export default async function AppLayout({
   children,
@@ -26,7 +27,7 @@ export default async function AppLayout({
               Site Audit
             </span>
           </Link>
-          <nav className="flex items-center gap-4 sm:gap-5">
+          <nav className="hidden items-center gap-5 sm:flex">
             <Link
               href="/reports"
               className="text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid"
@@ -41,6 +42,7 @@ export default async function AppLayout({
             </Link>
             <SignOutButton />
           </nav>
+          <MobileNav />
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-4 safe-bottom">

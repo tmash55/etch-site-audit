@@ -92,7 +92,7 @@ export default async function DashboardPage() {
   const statLabel =
     "text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400";
   const statNumber =
-    "text-2xl font-extrabold tracking-tight tabular-nums";
+    "text-xl font-extrabold tracking-tight tabular-nums md:text-2xl";
 
   return (
     <div>
@@ -107,10 +107,10 @@ export default async function DashboardPage() {
 
       {/* Stat band — grouped by borders, not boxes */}
       <div className="grid grid-cols-1 border-y border-etch-soft md:grid-cols-[1.6fr_1fr_1fr_1fr] md:divide-x md:divide-etch-soft">
-        <div className="flex items-center gap-4 py-4 md:pr-6">
+        <div className="flex items-center gap-3.5 py-3 md:gap-4 md:py-4 md:pr-6">
           <svg
             viewBox="0 0 72 72"
-            className="h-16 w-16 shrink-0 -rotate-90"
+            className="h-12 w-12 shrink-0 -rotate-90 md:h-16 md:w-16"
             role="img"
             aria-label={`${sent} of ${total} reports sent`}
           >
@@ -123,7 +123,7 @@ export default async function DashboardPage() {
             />
           </svg>
           <div className="min-w-0">
-            <p className="text-3xl font-extrabold tracking-tight tabular-nums">
+            <p className="text-2xl font-extrabold tracking-tight tabular-nums md:text-3xl">
               {sent}
               <span className="text-gray-300"> / </span>
               {total}
@@ -139,23 +139,29 @@ export default async function DashboardPage() {
         </div>
 
         <div className="grid grid-cols-3 divide-x divide-etch-soft border-t border-etch-soft md:contents">
-          <div className="py-4 md:px-6">
-            <p className={statLabel}>Ready to Send</p>
-            <p className={`${statNumber} mt-1`}>{ready}</p>
+          <div className="py-2.5 md:py-4 md:px-6">
+            <p className={statLabel}>
+              Ready<span className="hidden md:inline"> to Send</span>
+            </p>
+            <p className={`${statNumber} mt-0.5 md:mt-1`}>{ready}</p>
           </div>
-          <div className="py-4 pl-4 md:px-6">
-            <p className={statLabel}>PDFs This Month</p>
-            <p className={`${statNumber} mt-1`}>{pdfsThisMonth ?? 0}</p>
+          <div className="py-2.5 pl-4 md:py-4 md:px-6">
+            <p className={statLabel}>
+              PDFs<span className="hidden md:inline"> This Month</span>
+            </p>
+            <p className={`${statNumber} mt-0.5 md:mt-1`}>{pdfsThisMonth ?? 0}</p>
           </div>
-          <div className="py-4 pl-4 md:px-6">
-            <p className={statLabel}>Photos Captured</p>
-            <p className={`${statNumber} mt-1`}>{photosThisMonth ?? 0}</p>
+          <div className="py-2.5 pl-4 md:py-4 md:px-6">
+            <p className={statLabel}>
+              Photos<span className="hidden md:inline"> Captured</span>
+            </p>
+            <p className={`${statNumber} mt-0.5 md:mt-1`}>{photosThisMonth ?? 0}</p>
           </div>
         </div>
       </div>
 
-      {/* Six-month trend */}
-      <div className="flex items-end justify-between gap-6 border-b border-etch-soft py-4">
+      {/* Six-month trend — manager view, desktop only */}
+      <div className="hidden items-end justify-between gap-6 border-b border-etch-soft py-4 md:flex">
         <div className="min-w-0">
           <p className={statLabel}>Reports Sent — Last 6 Months</p>
           <p className="mt-1 hidden text-sm text-gray-500 sm:block">
