@@ -33,8 +33,9 @@ type Entry = {
   at: string;
   title: string;
   detail: string;
+  recipient: string | null;
   pdfUrl: string | null;
-  pending: boolean;
+  failed: boolean;
 };
 
 function dayLabel(iso: string): string {
@@ -76,14 +77,16 @@ export default async function ActivityPage() {
   const entries: Entry[] = [
     ...emails.map((e): Entry => {
       const property = e.audits?.properties?.name ?? "a property";
+      const month = e.audits ? formatAuditMonth(e.audits.audit_month) : "";
       return {
         key: `email-${e.id}`,
         kind: "email",
         at: e.created_at,
-        title: `Report emailed to ${e.recipient_email}`,
-        detail: `${property} · ${e.subject ?? "Site audit report"}`,
+        title: "Report emailed",
+        detail: [property, month].filter(Boolean).join(" · "),
+        recipient: e.recipient_email,
         pdfUrl: e.reports?.pdf_url ?? null,
-        pending: e.status === "queued",
+        failed: e.status === "failed" || e.status === "bounced",
       };
     }),
     ...pdfs.map((r): Entry => {
@@ -93,10 +96,11 @@ export default async function ActivityPage() {
         key: `pdf-${r.id}`,
         kind: "pdf",
         at: r.created_at,
-        title: `PDF generated for ${property}`,
-        detail: `${month}${r.version > 1 ? ` · version ${r.version}` : ""}`,
+        title: "PDF generated",
+        detail: `${property} · ${month}${r.version > 1 ? ` · v${r.version}` : ""}`,
+        recipient: null,
         pdfUrl: r.pdf_url,
-        pending: false,
+        failed: false,
       };
     }),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -153,6 +157,11 @@ export default async function ActivityPage() {
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="min-w-0 truncate text-sm font-semibold">
                       {entry.title}
+                      {entry.failed && (
+                        <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                          Delivery failed
+                        </span>
+                      )}
                     </p>
                     <p className="shrink-0 text-xs font-medium tabular-nums text-gray-400">
                       {formatTime(entry.at)}
@@ -161,23 +170,24 @@ export default async function ActivityPage() {
                   <p className="mt-0.5 truncate text-sm text-gray-500">
                     {entry.detail}
                   </p>
-                  <div className="mt-1 flex items-center gap-3">
-                    {entry.pending && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                        Logged — delivery pending provider
+                  {entry.recipient && (
+                    <p className="mt-0.5 truncate text-sm text-gray-500">
+                      to{" "}
+                      <span className="font-medium text-etch-ink">
+                        {entry.recipient}
                       </span>
-                    )}
-                    {entry.pdfUrl && (
-                      <a
-                        href={entry.pdfUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs font-semibold text-etch-mid"
-                      >
-                        View document →
-                      </a>
-                    )}
-                  </div>
+                    </p>
+                  )}
+                  {entry.pdfUrl && (
+                    <a
+                      href={entry.pdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-block text-xs font-semibold text-etch-mid"
+                    >
+                      View document →
+                    </a>
+                  )}
                 </li>
               ))}
             </ol>
