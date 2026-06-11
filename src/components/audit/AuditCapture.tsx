@@ -414,7 +414,7 @@ export default function AuditCapture({
               </option>
             ))}
           </select>
-          <ChevronDownIcon className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <ChevronDownIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         </div>
         <p className="mt-1.5 text-xs text-gray-400">
           {REPORT_TEMPLATES.find((t) => t.value === template)?.description}
