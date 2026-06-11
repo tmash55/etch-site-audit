@@ -2,8 +2,10 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import type { Audit, Property } from "@/lib/types";
-import { PhotoIcon } from "@/components/icons";
+import { CheckIcon, PhotoIcon } from "@/components/icons";
 
 type StatusGroup = "in_progress" | "ready" | "todo" | "sent";
 
@@ -51,6 +53,21 @@ function statusBadge(audit: Audit | undefined): { label: string; cls: string } {
   }
 }
 
+function SelectCircle({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+        on
+          ? "border-etch-bright bg-etch-bright text-white"
+          : "border-gray-300 bg-transparent"
+      }`}
+      aria-hidden
+    >
+      {on && <CheckIcon className="h-3.5 w-3.5" />}
+    </span>
+  );
+}
+
 export default function PropertyList({
   properties,
   auditsByProperty,
@@ -62,13 +79,34 @@ export default function PropertyList({
   tagsByProperty: Record<string, string[]>;
   photoByProperty?: Record<string, string>;
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<StatusGroup | null>(null);
 
+  // Bulk tagging: select rows, then apply a tag to all of them.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Optimistic overlay of tags applied this session (server props lag refresh).
+  const [extraTags, setExtraTags] = useState<Record<string, string[]>>({});
+  const [newTag, setNewTag] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [justApplied, setJustApplied] = useState<string | null>(null);
+
+  const tagsFor = (id: string): string[] =>
+    [...new Set([...(tagsByProperty[id] ?? []), ...(extraTags[id] ?? [])])].sort();
+
   const allTags = useMemo(
-    () => [...new Set(Object.values(tagsByProperty).flat())].sort(),
-    [tagsByProperty]
+    () =>
+      [
+        ...new Set(
+          properties.flatMap((p) => [
+            ...(tagsByProperty[p.id] ?? []),
+            ...(extraTags[p.id] ?? []),
+          ])
+        ),
+      ].sort(),
+    [properties, tagsByProperty, extraTags]
   );
 
   const groupCounts = useMemo(() => {
@@ -88,7 +126,7 @@ export default function PropertyList({
       if (activeGroup && groupFor(auditsByProperty[p.id]) !== activeGroup) {
         return false;
       }
-      if (activeTag && !(tagsByProperty[p.id] ?? []).includes(activeTag)) {
+      if (activeTag && !tagsFor(p.id).includes(activeTag)) {
         return false;
       }
       if (!q) return true;
@@ -96,10 +134,11 @@ export default function PropertyList({
         p.name.toLowerCase().includes(q) ||
         p.address_line_1.toLowerCase().includes(q) ||
         p.city.toLowerCase().includes(q) ||
-        (tagsByProperty[p.id] ?? []).some((t) => t.toLowerCase().includes(q))
+        tagsFor(p.id).some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [properties, query, activeTag, activeGroup, auditsByProperty, tagsByProperty]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [properties, query, activeTag, activeGroup, auditsByProperty, tagsByProperty, extraTags]);
 
   const sections = useMemo(() => {
     const byGroup = new Map<StatusGroup, Property[]>();
@@ -113,6 +152,68 @@ export default function PropertyList({
       items: byGroup.get(g)!,
     }));
   }, [filtered, auditsByProperty]);
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function exitSelectMode() {
+    setSelectMode(false);
+    setSelected(new Set());
+    setNewTag("");
+  }
+
+  async function applyTag(rawName: string) {
+    const name = rawName.trim();
+    if (!name || selected.size === 0 || applying) return;
+    setApplying(true);
+    try {
+      const supabase = createClient();
+      // Find-or-create the tag by name (name is unique).
+      let { data: tag } = await supabase
+        .from("tags")
+        .select("id, name")
+        .ilike("name", name)
+        .maybeSingle();
+      if (!tag) {
+        const { data: created, error } = await supabase
+          .from("tags")
+          .insert({ name })
+          .select("id, name")
+          .single();
+        if (error || !created) throw error ?? new Error("tag insert failed");
+        tag = created;
+      }
+      const ids = [...selected];
+      const { error: linkError } = await supabase.from("property_tags").upsert(
+        ids.map((property_id) => ({ property_id, tag_id: tag!.id })),
+        { onConflict: "property_id,tag_id", ignoreDuplicates: true }
+      );
+      if (linkError) throw linkError;
+
+      setExtraTags((prev) => {
+        const next = { ...prev };
+        for (const id of ids) {
+          next[id] = [...new Set([...(next[id] ?? []), tag!.name])];
+        }
+        return next;
+      });
+      setNewTag("");
+      setJustApplied(`"${tag.name}" added to ${ids.length} propert${ids.length === 1 ? "y" : "ies"}`);
+      setTimeout(() => setJustApplied(null), 2500);
+      router.refresh();
+    } catch {
+      setJustApplied("Tagging failed — check your connection and retry");
+      setTimeout(() => setJustApplied(null), 3000);
+    } finally {
+      setApplying(false);
+    }
+  }
 
   if (properties.length === 0) {
     return (
@@ -142,13 +243,25 @@ export default function PropertyList({
 
   return (
     <div>
-      <input
-        type="search"
-        placeholder="Search properties…"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        className="mb-3 w-full rounded-[5px] border border-etch-soft bg-etch-soft/60 px-4 py-3 text-base outline-none focus:border-etch-bright focus:bg-surface"
-      />
+      <div className="mb-3 flex items-center gap-2">
+        <input
+          type="search"
+          placeholder="Search properties…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-etch-soft/60 px-4 py-3 text-base outline-none focus:border-etch-bright focus:bg-surface"
+        />
+        <button
+          onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+          className={`shrink-0 rounded-full px-4 py-2.5 text-sm font-bold transition-transform active:scale-[0.96] ${
+            selectMode
+              ? "bg-etch-deep text-white"
+              : "border border-etch-soft text-etch-mid"
+          }`}
+        >
+          {selectMode ? "Done" : "Select"}
+        </button>
+      </div>
 
       {/* Status filter pills (Linear-style) */}
       <div className="-mx-4 mb-2 overflow-x-auto px-4">
@@ -216,15 +329,25 @@ export default function PropertyList({
             </h2>
             <ul className="divide-y divide-etch-soft">
               {items.map((p) => {
-                const tags = tagsByProperty[p.id] ?? [];
+                const tags = tagsFor(p.id);
                 const photo = photoByProperty[p.id];
                 const badge = statusBadge(auditsByProperty[p.id]);
+                const isSelected = selected.has(p.id);
                 return (
                   <li key={p.id}>
                     <Link
                       href={`/properties/${p.id}`}
-                      className="flex min-h-[72px] items-center gap-3 py-2.5 active:bg-etch-soft/50"
+                      onClick={(e) => {
+                        if (selectMode) {
+                          e.preventDefault();
+                          toggleSelected(p.id);
+                        }
+                      }}
+                      className={`flex min-h-[72px] items-center gap-3 py-2.5 transition-colors active:bg-etch-soft/50 ${
+                        isSelected ? "bg-etch-bright/5" : ""
+                      }`}
                     >
+                      {selectMode && <SelectCircle on={isSelected} />}
                       {photo ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -285,21 +408,34 @@ export default function PropertyList({
             {sections.map(({ group, items }) => (
               <Fragment key={group}>
                 {items.map((p) => {
-                  const tags = tagsByProperty[p.id] ?? [];
+                  const tags = tagsFor(p.id);
+                  const isSelected = selected.has(p.id);
                   return (
                     <tr
                       key={p.id}
-                      className="border-b border-etch-soft transition-colors hover:bg-etch-soft/40"
+                      className={`border-b border-etch-soft transition-colors hover:bg-etch-soft/40 ${
+                        isSelected ? "bg-etch-bright/5" : ""
+                      }`}
                     >
                       <td className="py-0 pr-3">
                         <Link
                           href={`/properties/${p.id}`}
+                          onClick={(e) => {
+                            if (selectMode) {
+                              e.preventDefault();
+                              toggleSelected(p.id);
+                            }
+                          }}
                           className="flex items-center gap-2.5 py-3 font-semibold"
                         >
-                          <span
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${GROUP_DOT[group]}`}
-                            aria-hidden
-                          />
+                          {selectMode ? (
+                            <SelectCircle on={isSelected} />
+                          ) : (
+                            <span
+                              className={`h-2.5 w-2.5 shrink-0 rounded-full ${GROUP_DOT[group]}`}
+                              aria-hidden
+                            />
+                          )}
                           {p.name}
                         </Link>
                       </td>
@@ -337,6 +473,67 @@ export default function PropertyList({
           No properties match
           {activeTag ? ` the "${activeTag}" tag` : " your search"}.
         </p>
+      )}
+
+      {/* Bulk-tag action bar — replaces the tab bar while selecting */}
+      {selectMode && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
+          <div className="mx-auto max-w-3xl">
+            <div className="flex items-baseline justify-between">
+              <p className="text-sm font-bold">
+                {selected.size === 0
+                  ? "Tap properties to select"
+                  : `${selected.size} selected`}
+              </p>
+              {justApplied ? (
+                <p className="text-xs font-semibold text-etch-mid">{justApplied}</p>
+              ) : (
+                <button
+                  onClick={exitSelectMode}
+                  className="text-xs font-bold uppercase tracking-wider text-gray-400"
+                >
+                  Done
+                </button>
+              )}
+            </div>
+            <div className="-mx-4 mt-2 overflow-x-auto px-4">
+              <div className="flex w-max items-center gap-1.5 pb-1">
+                {allTags.map((tag) => (
+                  <button
+                    key={tag}
+                    onClick={() => applyTag(tag)}
+                    disabled={applying || selected.size === 0}
+                    className="rounded-full bg-etch-bright/10 px-3.5 py-2 text-xs font-bold text-etch-deep transition-transform active:scale-[0.95] disabled:opacity-40 dark:text-etch-bright"
+                  >
+                    + {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyTag(newTag);
+              }}
+              className="mb-1 mt-1.5 flex gap-2"
+            >
+              <input
+                type="text"
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                placeholder="New tag…"
+                className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-sm outline-none focus:border-etch-bright"
+              />
+              <button
+                type="submit"
+                disabled={applying || selected.size === 0 || !newTag.trim()}
+                className="shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white transition-transform active:scale-[0.96] disabled:opacity-40"
+              >
+                {applying ? "Adding…" : "Add Tag"}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
