@@ -104,10 +104,16 @@ export default function PropertyList({
           Import your property list and start your first walk-through.
         </p>
         <Link
-          href="/import"
+          href="/properties/new"
           className="mt-5 rounded-full bg-etch-bright px-6 py-3 text-sm font-bold text-white transition-transform active:scale-[0.97]"
         >
-          Import from CSV
+          Add a Property
+        </Link>
+        <Link
+          href="/import"
+          className="mt-3 text-xs font-semibold uppercase tracking-wider text-gray-400"
+        >
+          or import from CSV
         </Link>
       </div>
     );

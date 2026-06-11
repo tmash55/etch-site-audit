@@ -60,9 +60,17 @@ export default async function PropertyPage({
       </Link>
 
       <div className="mt-3">
-        <h1 className="text-2xl font-extrabold tracking-tight">
-          {property.name}
-        </h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight">
+            {property.name}
+          </h1>
+          <Link
+            href={`/properties/${property.id}/edit`}
+            className="mt-1 shrink-0 rounded-full border border-etch-soft px-4 py-1.5 text-xs font-bold text-gray-600 transition-transform active:scale-[0.95]"
+          >
+            Edit
+          </Link>
+        </div>
         <p className="mt-1 text-sm text-gray-500">
           {property.address_line_1}
           {property.address_line_2 ? `, ${property.address_line_2}` : ""},{" "}

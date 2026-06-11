@@ -116,13 +116,21 @@ export default async function DashboardPage() {
         tagsByProperty={tagsByProperty}
       />
 
-      <div className="mt-8 pb-24 text-center">
-        <a
-          href="/import"
-          className="text-xs font-semibold uppercase tracking-wider text-gray-400"
+      <div className="mt-8 space-y-4 pb-24 text-center">
+        <Link
+          href="/properties/new"
+          className="inline-block rounded-full border-2 border-etch-bright px-6 py-2.5 text-sm font-bold text-etch-mid transition-transform active:scale-[0.97]"
         >
-          Import properties from CSV
-        </a>
+          + Add Property
+        </Link>
+        <div>
+          <a
+            href="/import"
+            className="text-xs font-semibold uppercase tracking-wider text-gray-400"
+          >
+            Import properties from CSV
+          </a>
+        </div>
       </div>
 
       {nextProperty && remaining > 0 && (
