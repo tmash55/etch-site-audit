@@ -49,6 +49,7 @@ export default function ReviewEditor({
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
   const [sentPreview, setSentPreview] = useState<{
     to: string;
@@ -132,9 +133,16 @@ export default function ReviewEditor({
   async function handlePreview() {
     setBusy("preview");
     setError(null);
+    setPreviewUrl(null);
     if (await saveDraft()) {
       const url = await generatePdf();
-      if (url) window.open(url, "_blank");
+      if (url) {
+        // window.open here is outside the original tap gesture (we awaited
+        // saving + rendering first), so popup blockers — iOS Safari always —
+        // deny it. When that happens, surface a tappable link instead.
+        const win = window.open(url, "_blank", "noopener");
+        if (!win) setPreviewUrl(url);
+      }
     }
     setBusy(null);
   }
@@ -497,6 +505,17 @@ export default function ReviewEditor({
           viewport-fit=cover + safe-bottom keeps it above the home indicator.
           One prominent send pill; utilities are circular icon buttons. */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-white/95 px-4 pt-3 backdrop-blur safe-bottom">
+        {previewUrl && (
+          <a
+            href={previewUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => setPreviewUrl(null)}
+            className="mx-auto mb-2.5 flex max-w-3xl items-center justify-center gap-2 rounded-xl bg-etch-bright/10 py-3 text-sm font-bold text-etch-deep transition-transform active:scale-[0.98]"
+          >
+            <EyeIcon className="h-4 w-4" /> PDF ready — tap to open preview
+          </a>
+        )}
         <div className="mx-auto flex max-w-3xl items-center gap-2">
           <button
             onClick={handleSave}

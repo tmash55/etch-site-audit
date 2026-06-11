@@ -4,7 +4,6 @@ import { requireUser } from "@/lib/supabase/server";
 import { currentAuditMonth, formatAuditMonth, formatDate } from "@/lib/dates";
 import {
   AUDIT_STATUS_LABELS,
-  REPORT_TEMPLATES,
   type Audit,
   type Report,
 } from "@/lib/types";
@@ -116,37 +115,16 @@ export default async function PropertyPage({
         ) : (
           <form action={startAudit} className="mt-3">
             <input type="hidden" name="propertyId" value={property.id} />
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-              Report Template
-            </p>
-            <div className="space-y-2">
-              {REPORT_TEMPLATES.map((t, i) => (
-                <label
-                  key={t.value}
-                  className="flex cursor-pointer items-start gap-3 rounded-xl border border-etch-soft p-3 transition-colors has-checked:border-etch-bright has-checked:bg-etch-bright/5"
-                >
-                  <input
-                    type="radio"
-                    name="template"
-                    value={t.value}
-                    defaultChecked={i === 0}
-                    className="mt-1 h-4 w-4 accent-etch-bright"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-bold">{t.label}</span>
-                    <span className="block text-xs leading-relaxed text-gray-500">
-                      {t.description}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
             <button
               type="submit"
-              className="mt-3 w-full rounded-full bg-etch-bright py-3 text-base font-semibold text-white transition-transform active:scale-[0.98]"
+              className="w-full rounded-full bg-etch-bright py-3 text-base font-semibold text-white transition-transform active:scale-[0.98]"
             >
               Start {formatAuditMonth(month)} Audit
             </button>
+            <p className="mt-2 text-center text-xs text-gray-400">
+              Photos and notes first — you&apos;ll pick the report template
+              before generating.
+            </p>
           </form>
         )}
       </div>

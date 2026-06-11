@@ -8,11 +8,13 @@ import { compressImage } from "@/lib/images";
 import { formatAuditMonth } from "@/lib/dates";
 import {
   PHOTO_CATEGORY_LABELS,
+  REPORT_TEMPLATES,
   type Audit,
   type AuditNote,
   type AuditPhoto,
   type PhotoCategory,
   type Property,
+  type ReportTemplate,
 } from "@/lib/types";
 import VoiceRecorder from "./VoiceRecorder";
 import {
@@ -52,6 +54,9 @@ export default function AuditCapture({
   const supabase = createClient();
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
   const [note, setNote] = useState<AuditNote>(initialNote);
+  const [template, setTemplate] = useState<ReportTemplate>(
+    audit.template ?? "standard"
+  );
   const [uploading, setUploading] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +150,11 @@ export default function AuditCapture({
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
   }, []);
+
+  async function selectTemplate(value: ReportTemplate) {
+    setTemplate(value);
+    await supabase.from("audits").update({ template: value }).eq("id", audit.id);
+  }
 
   function handleTranscript(transcript: string, audioUrl: string | null) {
     const combined = note.transcript
@@ -354,6 +364,47 @@ export default function AuditCapture({
           rows={5}
           className="mt-3 w-full rounded-xl border border-etch-soft p-3 text-base outline-none focus:border-etch-bright"
         />
+      </section>
+
+      {/* Template — picked after the walk, once the PM knows what the
+          report needs to carry. */}
+      <section className="mt-8">
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+          Report Template
+        </h2>
+        <div className="mt-3 space-y-2">
+          {REPORT_TEMPLATES.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              onClick={() => selectTemplate(t.value)}
+              className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+                template === t.value
+                  ? "border-etch-bright bg-etch-bright/5"
+                  : "border-etch-soft"
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                  template === t.value
+                    ? "border-etch-bright"
+                    : "border-gray-300"
+                }`}
+                aria-hidden
+              >
+                {template === t.value && (
+                  <span className="h-2 w-2 rounded-full bg-etch-bright" />
+                )}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold">{t.label}</span>
+                <span className="block text-xs leading-relaxed text-gray-500">
+                  {t.description}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
       </section>
 
       {error && (
