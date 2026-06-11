@@ -19,6 +19,7 @@ import {
 } from "@/lib/types";
 import VoiceRecorder from "./VoiceRecorder";
 import AutoTextarea from "@/components/AutoTextarea";
+import PhotoLightbox from "@/components/PhotoLightbox";
 import {
   CameraIcon,
   CheckIcon,
@@ -63,6 +64,7 @@ export default function AuditCapture({
   );
   const [uploading, setUploading] = useState(0);
   const [rotating, setRotating] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -300,7 +302,7 @@ export default function AuditCapture({
         )}
 
         <div className="mt-4 space-y-4">
-          {photos.map((photo) => (
+          {photos.map((photo, photoIndex) => (
             <div
               key={photo.id}
               className="overflow-hidden rounded-2xl border border-etch-soft"
@@ -310,7 +312,8 @@ export default function AuditCapture({
                 <img
                   src={photo.storage_url}
                   alt={photo.caption ?? "Audit photo"}
-                  className="aspect-[4/3] w-full object-cover"
+                  onClick={() => setLightbox(photoIndex)}
+                  className="aspect-[4/3] w-full cursor-zoom-in object-cover"
                 />
                 <div className="absolute right-2.5 top-2.5 flex gap-1.5">
                   <button
@@ -428,6 +431,13 @@ export default function AuditCapture({
           {error}
         </p>
       )}
+
+      <PhotoLightbox
+        photos={photos.map((p) => ({ url: p.storage_url, caption: p.caption }))}
+        index={lightbox}
+        onClose={() => setLightbox(null)}
+        onNavigate={setLightbox}
+      />
 
       {/* Spacer keeps content clear of the fixed bar below. */}
       <div className="h-28" aria-hidden />

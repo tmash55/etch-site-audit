@@ -24,6 +24,7 @@ import {
   SaveIcon,
 } from "@/components/icons";
 import AutoTextarea from "@/components/AutoTextarea";
+import PhotoLightbox from "@/components/PhotoLightbox";
 import { rotateAuditPhoto } from "@/lib/photos";
 
 const CATEGORIES: PhotoCategory[] = [
@@ -52,6 +53,7 @@ export default function ReviewEditor({
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
   const [busy, setBusy] = useState<string | null>(null);
   const [rotating, setRotating] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
@@ -60,6 +62,7 @@ export default function ReviewEditor({
     subject: string;
     body: string;
     pdfUrl: string;
+    stubbed: boolean;
   } | null>(null);
 
   const isSent = audit.status === "sent" || !!sentPreview;
@@ -169,7 +172,7 @@ export default function ReviewEditor({
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Sending failed.");
-      setSentPreview(body.preview);
+      setSentPreview({ ...body.preview, stubbed: body.stubbed !== false });
       setCelebrating(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
       router.refresh();
@@ -245,8 +248,9 @@ export default function ReviewEditor({
             <CheckIcon className="h-4 w-4" /> Report approved
           </p>
           <p className="mt-1 text-sm text-emerald-800">
-            Email delivery is in preview mode (no provider configured yet), so
-            nothing was actually sent. Here&apos;s what the owner will receive:
+            {sentPreview.stubbed
+              ? "Email delivery is in preview mode (no provider configured yet), so nothing was actually sent. Here's what the owner will receive:"
+              : `The report is on its way to ${sentPreview.to}:`}
           </p>
           <div className="mt-3 rounded-lg bg-surface p-3 text-sm">
             <p>
@@ -453,7 +457,8 @@ export default function ReviewEditor({
               <img
                 src={p.storage_url}
                 alt=""
-                className="h-20 w-20 shrink-0 rounded-lg object-cover"
+                onClick={() => setLightbox(i)}
+                className="h-20 w-20 shrink-0 cursor-zoom-in rounded-lg object-cover"
               />
               <div className="min-w-0 flex-1">
                 <select
@@ -527,6 +532,16 @@ export default function ReviewEditor({
           {error}
         </p>
       )}
+
+      <PhotoLightbox
+        photos={photos.map((p) => ({
+          url: p.storage_url,
+          caption: copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption,
+        }))}
+        index={lightbox}
+        onClose={() => setLightbox(null)}
+        onNavigate={setLightbox}
+      />
 
       {/* Spacer keeps content clear of the fixed bar below. */}
       <div className="h-28" aria-hidden />
