@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { formatAuditMonth } from "@/lib/dates";
+import { reportFileName } from "@/lib/report/filename";
+import { syncReportToDrive } from "@/lib/drive";
 
 // Email delivery is stubbed for the MVP: the full send flow runs (approval,
 // status transitions, email_events logging, preview) but nothing is delivered
@@ -65,7 +67,7 @@ export async function POST(
     return NextResponse.json({ error: eventError.message }, { status: 500 });
   }
 
-  await Promise.all([
+  const [, , driveSynced] = await Promise.all([
     supabase
       .from("reports")
       .update({ approved_by_user_id: user.id, approved_at: now, sent_at: now })
@@ -74,11 +76,22 @@ export async function POST(
       .from("audits")
       .update({ status: "sent", approved_at: now, sent_at: now })
       .eq("id", auditId),
+    // Archive a copy in Google Drive (no-op until the webhook is configured).
+    syncReportToDrive({
+      fileName: reportFileName({
+        auditId,
+        propertyName: audit.properties.name,
+        auditMonthLabel: formatAuditMonth(audit.audit_month),
+        version: report.version,
+      }),
+      pdfUrl: report.pdf_url,
+    }),
   ]);
 
   return NextResponse.json({
     sent: true,
     stubbed: true,
+    driveSynced,
     preview: {
       to: audit.properties.owner_contact_email,
       subject,

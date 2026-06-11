@@ -56,6 +56,20 @@ body {
   padding-bottom: max(env(safe-area-inset-bottom), 1rem);
 }
 
+/* Hide scrollbars at phone sizes — everything still scrolls, the chrome
+   just doesn't draw (page edge + horizontal chip rows). */
+@media (max-width: 639px) {
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
 /* Mobile nav sheet */
 @keyframes nav-slide-in {
   from { transform: translateX(100%); }
