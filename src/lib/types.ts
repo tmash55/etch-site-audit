@@ -1,0 +1,167 @@
+export type UserRole = "admin" | "project_manager" | "manager";
+export type AuditStatus =
+  | "draft"
+  | "generated"
+  | "pending_approval"
+  | "approved"
+  | "sent"
+  | "archived";
+export type PhotoCategory = "looks_good" | "needs_improvement" | "upsell" | "other";
+export type ReportTemplate = "standard" | "quarterly" | "minimal";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: UserRole;
+}
+
+export interface Property {
+  id: string;
+  external_source: "hubspot" | "aspire" | "manual";
+  external_id: string | null;
+  name: string;
+  address_line_1: string;
+  address_line_2: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  assigned_pm_user_id: string | null;
+  owner_contact_name: string;
+  owner_contact_email: string;
+  owner_contact_phone: string | null;
+  notes: string | null;
+  active: boolean;
+  created_at: string;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+}
+
+export interface Audit {
+  id: string;
+  property_id: string;
+  pm_user_id: string;
+  audit_month: string;
+  template: ReportTemplate;
+  status: AuditStatus;
+  started_at: string;
+  submitted_at: string | null;
+  approved_at: string | null;
+  sent_at: string | null;
+}
+
+export interface AuditPhoto {
+  id: string;
+  audit_id: string;
+  storage_path: string;
+  storage_url: string;
+  thumbnail_url: string | null;
+  category: PhotoCategory;
+  caption: string | null;
+  ai_caption: string | null;
+  sort_order: number;
+  taken_at: string | null;
+}
+
+export interface AuditNote {
+  id: string;
+  audit_id: string;
+  raw_text: string | null;
+  audio_path: string | null;
+  audio_url: string | null;
+  transcript: string | null;
+  cleaned_summary: string | null;
+  good_observations: string | null;
+  improvement_observations: string | null;
+  upsell_opportunities: string | null;
+}
+
+export interface Report {
+  id: string;
+  audit_id: string;
+  version: number;
+  title: string;
+  pdf_path: string | null;
+  pdf_url: string | null;
+  generated_copy_json: ReportCopy | null;
+  approved_by_user_id: string | null;
+  approved_at: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export interface Recommendation {
+  id: string;
+  audit_id: string;
+  property_id: string;
+  category: string;
+  description: string;
+  priority: "low" | "medium" | "high";
+  status: "suggested" | "reviewed" | "pushed_to_crm" | "dismissed";
+}
+
+/** Shape of the AI-generated report copy stored in reports.generated_copy_json */
+export interface ReportCopy {
+  executive_summary: string;
+  overall_condition: "Excellent" | "Good" | "Fair" | "Needs Attention";
+  looks_good: { heading: string; body: string };
+  improvements: { heading: string; body: string; action_items: string[] };
+  enhancements: {
+    heading: string;
+    body: string;
+    recommendations: { title: string; description: string; benefit: string }[];
+  } | null;
+  // Bullet-form copy used by the quarterly template (optional on older reports).
+  highlight_bullets?: string[];
+  observation_bullets?: string[];
+  recommended_next_step?: string;
+  additional_opportunities?: string[];
+  photo_captions: Record<string, string>; // photo id -> caption
+  email_body: string;
+}
+
+export const REPORT_TEMPLATES: {
+  value: ReportTemplate;
+  label: string;
+  description: string;
+  reportType: string;
+}[] = [
+  {
+    value: "standard",
+    label: "Standard",
+    description: "4 pages — summary, highlights, observations, enhancements",
+    reportType: "Monthly Site Audit",
+  },
+  {
+    value: "quarterly",
+    label: "Quarterly",
+    description: "5 pages — adds a full site summary & recommendations page",
+    reportType: "Quarterly Site Audit",
+  },
+  {
+    value: "minimal",
+    label: "Minimal",
+    description: "3 pages — cover, photo highlights & observations, sign-off",
+    reportType: "Standard Site Audit",
+  },
+];
+
+export const PHOTO_CATEGORY_LABELS: Record<PhotoCategory, string> = {
+  looks_good: "Looks Good",
+  needs_improvement: "Needs Improvement",
+  upsell: "Enhancement",
+  other: "Other",
+};
+
+export const AUDIT_STATUS_LABELS: Record<AuditStatus, string> = {
+  draft: "In Progress",
+  generated: "Report Drafted",
+  pending_approval: "Pending Approval",
+  approved: "Approved",
+  sent: "Sent",
+  archived: "Archived",
+};

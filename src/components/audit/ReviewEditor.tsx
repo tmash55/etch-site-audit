@@ -1,0 +1,593 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { formatAuditMonth } from "@/lib/dates";
+import {
+  PHOTO_CATEGORY_LABELS,
+  type Audit,
+  type AuditPhoto,
+  type PhotoCategory,
+  type Property,
+  type Report,
+  type ReportCopy,
+} from "@/lib/types";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  EyeIcon,
+  RefreshIcon,
+  SaveIcon,
+} from "@/components/icons";
+
+const CATEGORIES: PhotoCategory[] = [
+  "looks_good",
+  "needs_improvement",
+  "upsell",
+  "other",
+];
+
+export default function ReviewEditor({
+  audit,
+  property,
+  report,
+  initialPhotos,
+  monthlyProgress,
+}: {
+  audit: Audit;
+  property: Property;
+  report: Report;
+  initialPhotos: AuditPhoto[];
+  monthlyProgress: { sent: number; total: number };
+}) {
+  const router = useRouter();
+  const supabase = createClient();
+  const [copy, setCopy] = useState<ReportCopy>(report.generated_copy_json!);
+  const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [celebrating, setCelebrating] = useState(false);
+  const [sentPreview, setSentPreview] = useState<{
+    to: string;
+    subject: string;
+    body: string;
+    pdfUrl: string;
+  } | null>(null);
+
+  const isSent = audit.status === "sent" || !!sentPreview;
+  // Page-load counts don't include the send that just happened.
+  const wasAlreadySent = audit.status === "sent";
+  const sentNow = monthlyProgress.sent + (sentPreview && !wasAlreadySent ? 1 : 0);
+  const remainingNow = Math.max(0, monthlyProgress.total - sentNow);
+
+  function patchCopy(patch: Partial<ReportCopy>) {
+    setCopy((prev) => ({ ...prev, ...patch }));
+  }
+
+  async function saveDraft(): Promise<boolean> {
+    setError(null);
+    const { error: e1 } = await supabase
+      .from("reports")
+      .update({ generated_copy_json: copy })
+      .eq("id", report.id);
+    const results = await Promise.all(
+      photos.map((p, i) =>
+        supabase
+          .from("audit_photos")
+          .update({ sort_order: i, category: p.category })
+          .eq("id", p.id)
+      )
+    );
+    if (e1 || results.some((r) => r.error)) {
+      setError("Saving failed. Check your connection and try again.");
+      return false;
+    }
+    return true;
+  }
+
+  async function handleSave() {
+    setBusy("save");
+    const ok = await saveDraft();
+    setBusy(null);
+    if (ok) router.refresh();
+  }
+
+  async function handleRegenerate() {
+    if (
+      !confirm(
+        "Regenerate the report copy from your notes and photos? Your text edits will be replaced."
+      )
+    )
+      return;
+    setBusy("regenerate");
+    setError(null);
+    try {
+      const res = await fetch(`/api/audits/${audit.id}/generate-copy`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Regeneration failed.");
+      }
+      window.location.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Regeneration failed.");
+      setBusy(null);
+    }
+  }
+
+  async function generatePdf(): Promise<string | null> {
+    const res = await fetch(`/api/audits/${audit.id}/pdf`, { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(body.error || "PDF generation failed.");
+      return null;
+    }
+    return body.pdfUrl as string;
+  }
+
+  async function handlePreview() {
+    setBusy("preview");
+    setError(null);
+    if (await saveDraft()) {
+      const url = await generatePdf();
+      if (url) window.open(url, "_blank");
+    }
+    setBusy(null);
+  }
+
+  async function handleApproveSend() {
+    if (
+      !confirm(
+        `Send this report to ${property.owner_contact_name} (${property.owner_contact_email})?`
+      )
+    )
+      return;
+    setBusy("send");
+    setError(null);
+    try {
+      if (!(await saveDraft())) return;
+      const pdfUrl = await generatePdf();
+      if (!pdfUrl) return;
+      const res = await fetch(`/api/audits/${audit.id}/send`, {
+        method: "POST",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Sending failed.");
+      setSentPreview(body.preview);
+      setCelebrating(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sending failed.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function movePhoto(index: number, dir: -1 | 1) {
+    setPhotos((prev) => {
+      const next = [...prev];
+      const j = index + dir;
+      if (j < 0 || j >= next.length) return prev;
+      [next[index], next[j]] = [next[j], next[index]];
+      return next;
+    });
+  }
+
+  function setPhotoCategory(id: string, category: PhotoCategory) {
+    setPhotos((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, category } : p))
+    );
+  }
+
+  function setPhotoCaption(id: string, caption: string) {
+    setCopy((prev) => ({
+      ...prev,
+      photo_captions: { ...prev.photo_captions, [id]: caption },
+    }));
+  }
+
+  const sectionLabel = "text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400";
+  const inputClass =
+    "mt-1.5 w-full rounded-[5px] border border-etch-soft p-3 text-sm leading-relaxed outline-none focus:border-etch-bright";
+
+  return (
+    <div>
+      <Link
+        href={`/audits/${audit.id}`}
+        className="text-sm font-semibold text-etch-mid"
+      >
+        ← Back to audit
+      </Link>
+      <h1 className="mt-2 text-xl font-extrabold tracking-tight">
+        Review Report — {property.name}
+      </h1>
+      <p className="text-sm text-gray-500">
+        {formatAuditMonth(audit.audit_month)} ·{" "}
+        <span className="capitalize">{audit.template ?? "standard"}</span>{" "}
+        template · v{report.version}
+      </p>
+
+      {sentPreview && (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="flex items-center gap-1.5 font-bold text-emerald-800">
+            <CheckIcon className="h-4 w-4" /> Report approved
+          </p>
+          <p className="mt-1 text-sm text-emerald-800">
+            Email delivery is in preview mode (no provider configured yet), so
+            nothing was actually sent. Here&apos;s what the owner will receive:
+          </p>
+          <div className="mt-3 rounded-lg bg-white p-3 text-sm">
+            <p>
+              <span className="font-semibold">To:</span> {sentPreview.to}
+            </p>
+            <p>
+              <span className="font-semibold">Subject:</span>{" "}
+              {sentPreview.subject}
+            </p>
+            <p className="mt-2 whitespace-pre-wrap text-gray-700">
+              {sentPreview.body}
+            </p>
+            <a
+              href={sentPreview.pdfUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-block font-semibold text-etch-mid"
+            >
+              View attached PDF →
+            </a>
+          </div>
+        </div>
+      )}
+
+      {isSent && !sentPreview && (
+        <div className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
+          This report has been approved and sent.
+        </div>
+      )}
+
+      {/* Summary */}
+      <section className="mt-6">
+        <label className={sectionLabel}>Executive Summary</label>
+        <textarea
+          value={copy.executive_summary}
+          onChange={(e) => patchCopy({ executive_summary: e.target.value })}
+          rows={3}
+          className={inputClass}
+        />
+        <label className={`${sectionLabel} mt-3 block`}>
+          Overall Condition
+        </label>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {(["Excellent", "Good", "Fair", "Needs Attention"] as const).map(
+            (c) => (
+              <button
+                key={c}
+                onClick={() => patchCopy({ overall_condition: c })}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                  copy.overall_condition === c
+                    ? "bg-etch-bright text-white"
+                    : "bg-etch-soft text-gray-600"
+                }`}
+              >
+                {c}
+              </button>
+            )
+          )}
+        </div>
+      </section>
+
+      {/* Looks good */}
+      <section className="mt-6">
+        <label className={sectionLabel}>What Looks Good</label>
+        <input
+          value={copy.looks_good.heading}
+          onChange={(e) =>
+            patchCopy({ looks_good: { ...copy.looks_good, heading: e.target.value } })
+          }
+          className={inputClass}
+        />
+        <textarea
+          value={copy.looks_good.body}
+          onChange={(e) =>
+            patchCopy({ looks_good: { ...copy.looks_good, body: e.target.value } })
+          }
+          rows={4}
+          className={inputClass}
+        />
+      </section>
+
+      {/* Improvements */}
+      <section className="mt-6">
+        <label className={sectionLabel}>Opportunities for Improvement</label>
+        <input
+          value={copy.improvements.heading}
+          onChange={(e) =>
+            patchCopy({
+              improvements: { ...copy.improvements, heading: e.target.value },
+            })
+          }
+          className={inputClass}
+        />
+        <textarea
+          value={copy.improvements.body}
+          onChange={(e) =>
+            patchCopy({
+              improvements: { ...copy.improvements, body: e.target.value },
+            })
+          }
+          rows={4}
+          className={inputClass}
+        />
+        <label className={`${sectionLabel} mt-3 block`}>
+          Recommended Actions (one per line)
+        </label>
+        <textarea
+          value={copy.improvements.action_items.join("\n")}
+          onChange={(e) =>
+            patchCopy({
+              improvements: {
+                ...copy.improvements,
+                action_items: e.target.value
+                  .split("\n")
+                  .filter((l) => l.trim().length > 0),
+              },
+            })
+          }
+          rows={4}
+          className={inputClass}
+        />
+      </section>
+
+      {/* Enhancements */}
+      <section className="mt-6">
+        <label className={sectionLabel}>Enhancement Recommendations</label>
+        {copy.enhancements ? (
+          <>
+            <textarea
+              value={copy.enhancements.body}
+              onChange={(e) =>
+                patchCopy({
+                  enhancements: { ...copy.enhancements!, body: e.target.value },
+                })
+              }
+              rows={3}
+              className={inputClass}
+            />
+            {copy.enhancements.recommendations.map((r, i) => (
+              <div
+                key={i}
+                className="mt-2 rounded-[5px] border border-etch-soft p-3"
+              >
+                <input
+                  value={r.title}
+                  onChange={(e) => {
+                    const recs = [...copy.enhancements!.recommendations];
+                    recs[i] = { ...recs[i], title: e.target.value };
+                    patchCopy({
+                      enhancements: { ...copy.enhancements!, recommendations: recs },
+                    });
+                  }}
+                  className="w-full text-sm font-bold outline-none"
+                />
+                <textarea
+                  value={r.description}
+                  onChange={(e) => {
+                    const recs = [...copy.enhancements!.recommendations];
+                    recs[i] = { ...recs[i], description: e.target.value };
+                    patchCopy({
+                      enhancements: { ...copy.enhancements!, recommendations: recs },
+                    });
+                  }}
+                  rows={2}
+                  className="mt-1 w-full text-sm leading-relaxed outline-none"
+                />
+                <button
+                  onClick={() => {
+                    const recs = copy.enhancements!.recommendations.filter(
+                      (_, j) => j !== i
+                    );
+                    patchCopy({
+                      enhancements: recs.length
+                        ? { ...copy.enhancements!, recommendations: recs }
+                        : null,
+                    });
+                  }}
+                  className="mt-1 text-xs font-semibold text-red-500"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </>
+        ) : (
+          <p className="mt-1.5 text-sm text-gray-400">
+            No enhancement opportunities in this report.
+          </p>
+        )}
+      </section>
+
+      {/* Photos */}
+      <section className="mt-6">
+        <label className={sectionLabel}>
+          Photos & Captions (first 2 per section appear in the report)
+        </label>
+        <div className="mt-2 space-y-3">
+          {photos.map((p, i) => (
+            <div
+              key={p.id}
+              className="flex gap-3 rounded-xl border border-etch-soft p-2.5"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={p.storage_url}
+                alt=""
+                className="h-20 w-20 shrink-0 rounded-lg object-cover"
+              />
+              <div className="min-w-0 flex-1">
+                <select
+                  value={p.category}
+                  onChange={(e) =>
+                    setPhotoCategory(p.id, e.target.value as PhotoCategory)
+                  }
+                  className="w-full rounded-[5px] border border-etch-soft px-2 py-1.5 text-xs font-semibold"
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {PHOTO_CATEGORY_LABELS[c]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? ""}
+                  onChange={(e) => setPhotoCaption(p.id, e.target.value)}
+                  placeholder="Caption"
+                  className="mt-1.5 w-full rounded-[5px] border border-etch-soft px-2 py-1.5 text-xs"
+                />
+              </div>
+              <div className="flex shrink-0 flex-col justify-center gap-1">
+                <button
+                  onClick={() => movePhoto(i, -1)}
+                  className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
+                  aria-label="Move up"
+                >
+                  <ChevronUpIcon />
+                </button>
+                <button
+                  onClick={() => movePhoto(i, 1)}
+                  className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
+                  aria-label="Move down"
+                >
+                  <ChevronDownIcon />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Email */}
+      <section className="mt-6">
+        <label className={sectionLabel}>Email to Owner</label>
+        <textarea
+          value={copy.email_body}
+          onChange={(e) => patchCopy({ email_body: e.target.value })}
+          rows={6}
+          className={inputClass}
+        />
+        <p className="mt-1 text-xs text-gray-400">
+          Sends to {property.owner_contact_name} ·{" "}
+          {property.owner_contact_email}
+        </p>
+      </section>
+
+      {error && (
+        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      {/* Spacer keeps content clear of the fixed bar below. */}
+      <div className="h-28" aria-hidden />
+      {/* Fixed bottom bar: sticky doesn't pin reliably on iOS Safari, and
+          viewport-fit=cover + safe-bottom keeps it above the home indicator.
+          One prominent send pill; utilities are circular icon buttons. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-white/95 px-4 pt-3 backdrop-blur safe-bottom">
+        <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <button
+            onClick={handleSave}
+            disabled={!!busy}
+            aria-label="Save Draft"
+            title="Save Draft"
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-2 border-etch-soft text-gray-500 transition-transform active:scale-[0.94] disabled:opacity-50"
+          >
+            {busy === "save" ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-etch-mid" />
+            ) : (
+              <SaveIcon />
+            )}
+          </button>
+          <button
+            onClick={handleRegenerate}
+            disabled={!!busy}
+            aria-label="Regenerate"
+            title="Regenerate"
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-2 border-etch-soft text-gray-500 transition-transform active:scale-[0.94] disabled:opacity-50"
+          >
+            {busy === "regenerate" ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-etch-mid" />
+            ) : (
+              <RefreshIcon />
+            )}
+          </button>
+          <button
+            onClick={handlePreview}
+            disabled={!!busy}
+            aria-label="Preview PDF"
+            title="Preview PDF"
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-2 border-etch-soft text-gray-500 transition-transform active:scale-[0.94] disabled:opacity-50"
+          >
+            {busy === "preview" ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-etch-mid" />
+            ) : (
+              <EyeIcon />
+            )}
+          </button>
+          <button
+            onClick={handleApproveSend}
+            disabled={!!busy}
+            className="flex h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-etch-bright text-base font-bold text-white shadow-md shadow-etch-bright/25 transition-transform active:scale-[0.98] disabled:opacity-60"
+          >
+            {busy === "send" ? (
+              "Sending…"
+            ) : isSent ? (
+              "Resend Report"
+            ) : (
+              <>
+                Approve & Send <CheckIcon />
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Send celebration — the "finished before the truck" moment. */}
+      {celebrating && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white px-8 text-center">
+          <span className="flex h-24 w-24 items-center justify-center rounded-[32%] bg-gradient-to-br from-etch-bright to-etch-deep shadow-xl shadow-etch-bright/30 ring-8 ring-etch-bright/10">
+            <CheckIcon className="h-11 w-11 text-white" />
+          </span>
+          <h2 className="mt-8 text-2xl font-extrabold tracking-tight">
+            Report approved!
+          </h2>
+          <p className="mt-3 max-w-[280px] text-sm leading-relaxed text-gray-500">
+            {property.name} is done — that&apos;s{" "}
+            <span className="font-bold text-etch-mid">
+              {sentNow} of {monthlyProgress.total}
+            </span>{" "}
+            for {formatAuditMonth(audit.audit_month)}.
+            {remainingNow === 0
+              ? " Every property is covered. Month complete."
+              : ` ${remainingNow} to go.`}
+          </p>
+          <Link
+            href="/"
+            className="mt-10 w-full max-w-xs rounded-full bg-etch-deep py-4 text-base font-bold text-white transition-transform active:scale-[0.98]"
+          >
+            Back to Dashboard
+          </Link>
+          <button
+            onClick={() => setCelebrating(false)}
+            className="mt-4 text-sm font-semibold text-etch-mid"
+          >
+            View email preview
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
