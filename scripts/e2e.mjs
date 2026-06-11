@@ -87,16 +87,19 @@ try {
   log(`logged in → ${page.url()}`);
   await waitForText("reports sent");
 
-  // --- open first property ---
+  // --- open a To Do property (full start-to-send flow); fall back to first ---
   await page.waitForSelector('a[href^="/properties/"]');
-  const propertyName = await page.$eval(
-    'a[href^="/properties/"] p',
-    (el) => el.textContent
-  );
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "networkidle2" }),
-    page.click('a[href^="/properties/"]'),
-  ]);
+  const target = await page.evaluate(() => {
+    const links = [...document.querySelectorAll('a[href^="/properties/"]')];
+    const todo = links.find((a) => a.innerText.includes("To Do"));
+    const pick = todo ?? links[0];
+    return {
+      href: pick.getAttribute("href"),
+      name: pick.querySelector("p")?.textContent ?? "",
+    };
+  });
+  await page.goto(`${BASE}${target.href}`, { waitUntil: "networkidle2" });
+  const propertyName = target.name;
   log(`opened property: ${propertyName}`);
 
   // --- start (or continue) this month's audit ---
@@ -113,6 +116,7 @@ try {
   log(`audit started → ${page.url()}`);
 
   // --- upload photos ---
+  await page.waitForSelector('input[type="file"][multiple]', { timeout: 60_000 });
   const fileInput = await page.$('input[type="file"][multiple]');
   await fileInput.uploadFile(...specs.map((s) => s.file));
   await page.waitForFunction(
