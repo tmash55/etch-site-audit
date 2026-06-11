@@ -9,6 +9,10 @@ import {
 } from "@/lib/types";
 import { startAudit } from "./actions";
 import PropertyMeta from "@/components/PropertyMeta";
+import VisitTracker from "@/components/VisitTracker";
+import Reminders from "@/components/Reminders";
+import OwnerNotes from "@/components/OwnerNotes";
+import type { PropertyReminder, PropertyVisit } from "@/lib/types";
 import { MailIcon, MapPinIcon, PhoneIcon } from "@/components/icons";
 
 export default async function PropertyPage({
@@ -27,19 +31,45 @@ export default async function PropertyPage({
     .single();
   if (!property) notFound();
 
-  const [{ data: audits }, { data: propertyTags }, { data: allTags }] =
-    await Promise.all([
-      supabase
-        .from("audits")
-        .select("*, reports(*)")
-        .eq("property_id", id)
-        .order("audit_month", { ascending: false }),
-      supabase
-        .from("property_tags")
-        .select("tags(id, name)")
-        .eq("property_id", id),
-      supabase.from("tags").select("id, name").order("name"),
-    ]);
+  const [
+    { data: audits },
+    { data: propertyTags },
+    { data: allTags },
+    visitsRes,
+    remindersRes,
+  ] = await Promise.all([
+    supabase
+      .from("audits")
+      .select("*, reports(*)")
+      .eq("property_id", id)
+      .order("audit_month", { ascending: false }),
+    supabase
+      .from("property_tags")
+      .select("tags(id, name)")
+      .eq("property_id", id),
+    supabase.from("tags").select("id, name").order("name"),
+    supabase
+      .from("property_visits")
+      .select("*")
+      .eq("property_id", id)
+      .order("started_at", { ascending: false })
+      .limit(10),
+    supabase
+      .from("property_reminders")
+      .select("*")
+      .eq("property_id", id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  // The visits/reminders tables ship in migration 0006 — until it's applied,
+  // these queries error and the CRM sections simply don't render.
+  const crmReady = !visitsRes.error && !remindersRes.error;
+  const visits = (visitsRes.data ?? []) as PropertyVisit[];
+  const reminders = (remindersRes.data ?? []) as PropertyReminder[];
+  const activeVisit =
+    visits.find((v) => v.ended_at === null && v.user_id === user.id) ?? null;
+  const pastVisits = visits.filter((v) => v.ended_at !== null);
 
   const tags = (propertyTags ?? [])
     .map((pt) => pt.tags as unknown as { id: string; name: string })
@@ -131,12 +161,38 @@ export default async function PropertyPage({
         </div>
       </div>
 
+      {crmReady && (
+        <VisitTracker
+          propertyId={property.id}
+          userId={user.id}
+          activeVisit={activeVisit}
+          recentVisits={pastVisits}
+        />
+      )}
+
       <PropertyMeta
         propertyId={property.id}
         initialTags={tags}
         allTags={allTags ?? []}
         initialNotes={property.notes}
       />
+
+      {crmReady && (
+        <>
+          <OwnerNotes
+            propertyId={property.id}
+            initial={{
+              owner_interests: property.owner_interests ?? null,
+              opportunity_notes: property.opportunity_notes ?? null,
+            }}
+          />
+          <Reminders
+            propertyId={property.id}
+            userId={user.id}
+            initialReminders={reminders}
+          />
+        </>
+      )}
 
       <div className="mt-6 rounded-xl border border-etch-soft p-4">
         <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">

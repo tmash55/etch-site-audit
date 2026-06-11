@@ -104,6 +104,15 @@ Address: ${property.address_line_1}, ${property.city}, ${property.state}
 Owner contact: ${property.owner_contact_name}
 Project manager: ${pmName}
 Audit month: ${auditMonthLabel}
+${
+  property.owner_interests
+    ? `\nWhat this owner cares about (use to tailor tone and enhancement recommendations, never quote directly): ${property.owner_interests}`
+    : ""
+}${
+  property.opportunity_notes
+    ? `\nOpportunities the PM is tracking for this property (prefer these when choosing enhancement recommendations, but only if supported by this visit's notes/photos): ${property.opportunity_notes}`
+    : ""
+}
 
 ${notesParts.join("\n\n")}
 

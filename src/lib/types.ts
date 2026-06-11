@@ -32,7 +32,29 @@ export interface Property {
   owner_contact_email: string;
   owner_contact_phone: string | null;
   notes: string | null;
+  owner_interests?: string | null;
+  opportunity_notes?: string | null;
   active: boolean;
+  created_at: string;
+}
+
+export interface PropertyVisit {
+  id: string;
+  property_id: string;
+  user_id: string;
+  started_at: string;
+  ended_at: string | null;
+  notes: string | null;
+  talked_to_owner: boolean;
+}
+
+export interface PropertyReminder {
+  id: string;
+  property_id: string;
+  user_id: string;
+  note: string;
+  due_on: string | null;
+  done_at: string | null;
   created_at: string;
 }
 
