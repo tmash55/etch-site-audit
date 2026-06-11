@@ -18,6 +18,7 @@ export const metadata: Metadata = {
     title: "Etch Audit",
   },
   icons: {
+    icon: "/icons/favicon-32.png",
     apple: "/icons/icon-180.png",
   },
 };

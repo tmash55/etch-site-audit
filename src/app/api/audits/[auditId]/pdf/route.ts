@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildReportHtml } from "@/lib/report/html";
 import { renderPdf } from "@/lib/report/pdf";
+import { reportFileName } from "@/lib/report/filename";
 import { formatAuditMonth, formatDate } from "@/lib/dates";
 
 export const maxDuration = 120;
@@ -76,7 +77,12 @@ export async function POST(
     );
   }
 
-  const path = `${auditId}/site-audit-v${report.version}.pdf`;
+  const path = `${auditId}/${reportFileName({
+    auditId,
+    propertyName: audit.properties.name,
+    auditMonthLabel: formatAuditMonth(audit.audit_month),
+    version: report.version,
+  })}`;
   const { error: uploadError } = await supabase.storage
     .from("report-pdfs")
     .upload(path, pdf, { contentType: "application/pdf", upsert: true });
