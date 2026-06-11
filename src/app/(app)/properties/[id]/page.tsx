@@ -63,12 +63,20 @@ export default async function PropertyPage({
           <h1 className="text-2xl font-extrabold tracking-tight">
             {property.name}
           </h1>
-          <Link
-            href={`/properties/${property.id}/edit`}
-            className="mt-1 shrink-0 rounded-full border border-etch-soft px-4 py-1.5 text-xs font-bold text-gray-600 transition-transform active:scale-[0.95]"
-          >
-            Edit
-          </Link>
+          <span className="mt-1 flex shrink-0 gap-1.5">
+            <Link
+              href={`/properties/${property.id}/activity`}
+              className="rounded-full border border-etch-soft px-4 py-1.5 text-xs font-bold text-gray-600 transition-transform active:scale-[0.95]"
+            >
+              Activity
+            </Link>
+            <Link
+              href={`/properties/${property.id}/edit`}
+              className="rounded-full border border-etch-soft px-4 py-1.5 text-xs font-bold text-gray-600 transition-transform active:scale-[0.95]"
+            >
+              Edit
+            </Link>
+          </span>
         </div>
         <p className="mt-1 text-sm text-gray-500">
           {property.address_line_1}
