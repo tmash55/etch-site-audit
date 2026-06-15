@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 
 type Item = {
   id: string;
@@ -77,6 +78,7 @@ export default function PipelineBoard({ items }: { items: Item[] }) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
     await createClient().from("recommendations").update({ status }).eq("id", id);
     setBusy(null);
+    toast.success(`Moved to ${STAGE_LABEL[status]}`);
     router.refresh();
   }
 

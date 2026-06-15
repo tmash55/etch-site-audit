@@ -4,39 +4,16 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 import ActivityFeed from "@/components/ActivityFeed";
 import AddPmForm from "@/components/admin/AddPmForm";
+import PropertiesDataTable, { type PropRow } from "@/components/admin/PropertiesDataTable";
 import type { ActivityEntry } from "@/lib/activity";
 
 type Bucket = "todo" | "open" | "sent";
-type Property = {
-  id: string;
-  name: string;
-  address: string;
-  city: string;
-  pmId: string | null;
-  bucket: Bucket;
-  coverUrl: string | null;
-};
-type SortKey = "name" | "status" | "pm";
+type Property = PropRow;
 type Pm = { id: string; name: string };
 type TrendPoint = { label: string; month: string; count: number };
-
-const BUCKET_LABEL: Record<Bucket, string> = {
-  todo: "To Do",
-  open: "Open",
-  sent: "Sent",
-};
-const BUCKET_DOT: Record<Bucket, string> = {
-  todo: "bg-gray-300",
-  open: "bg-amber-400",
-  sent: "bg-emerald-500",
-};
-const BUCKET_BADGE: Record<Bucket, string> = {
-  todo: "bg-etch-soft text-gray-500",
-  open: "bg-amber-100 text-amber-800",
-  sent: "bg-emerald-100 text-emerald-800",
-};
 
 export default function AdminDashboard({
   monthLabel,
@@ -61,12 +38,6 @@ export default function AdminDashboard({
   const [rows, setRows] = useState<Property[]>(properties);
   const [bucketFilter, setBucketFilter] = useState<Bucket | null>(null);
   const [pmFilter, setPmFilter] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("name");
-  const [reassigning, setReassigning] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkPm, setBulkPm] = useState("");
-  const [bulkBusy, setBulkBusy] = useState(false);
 
   const pmName = (id: string | null) =>
     pms.find((p) => p.id === id)?.name ?? "Unassigned";
@@ -95,27 +66,7 @@ export default function AdminDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, pms]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const out = rows.filter((p) => {
-      if (bucketFilter && p.bucket !== bucketFilter) return false;
-      if (pmFilter && (p.pmId ?? "unassigned") !== pmFilter) return false;
-      if (q && !p.name.toLowerCase().includes(q) && !p.address.toLowerCase().includes(q))
-        return false;
-      return true;
-    });
-    const order: Record<Bucket, number> = { todo: 0, open: 1, sent: 2 };
-    out.sort((a, b) => {
-      if (sortKey === "status") return order[a.bucket] - order[b.bucket] || a.name.localeCompare(b.name);
-      if (sortKey === "pm") return pmName(a.pmId).localeCompare(pmName(b.pmId)) || a.name.localeCompare(b.name);
-      return a.name.localeCompare(b.name);
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, bucketFilter, pmFilter, query, sortKey]);
-
   async function reassign(propertyId: string, pmId: string) {
-    setReassigning(propertyId);
     setRows((prev) =>
       prev.map((p) => (p.id === propertyId ? { ...p, pmId } : p))
     );
@@ -123,49 +74,22 @@ export default function AdminDashboard({
       .from("properties")
       .update({ assigned_pm_user_id: pmId })
       .eq("id", propertyId);
-    setReassigning(null);
+    toast.success(`Reassigned to ${pmName(pmId)}`);
     router.refresh();
   }
 
-  function toggleSel(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  async function bulkReassign() {
-    if (!bulkPm || selected.size === 0 || bulkBusy) return;
-    setBulkBusy(true);
-    const ids = [...selected];
+  async function bulkReassign(ids: string[], pmId: string) {
     setRows((prev) =>
-      prev.map((p) => (selected.has(p.id) ? { ...p, pmId: bulkPm } : p))
+      prev.map((p) => (ids.includes(p.id) ? { ...p, pmId } : p))
     );
     await createClient()
       .from("properties")
-      .update({ assigned_pm_user_id: bulkPm })
+      .update({ assigned_pm_user_id: pmId })
       .in("id", ids);
-    setSelected(new Set());
-    setBulkPm("");
-    setBulkBusy(false);
-    router.refresh();
-  }
-
-  function exportCsv() {
-    const head = ["Property", "Address", "Status", "Assigned PM"];
-    const lines = filtered.map((p) =>
-      [p.name, p.address, BUCKET_LABEL[p.bucket], pmName(p.pmId)]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(",")
+    toast.success(
+      `${ids.length} ${ids.length === 1 ? "property" : "properties"} reassigned to ${pmName(pmId)}`
     );
-    const csv = [head.join(","), ...lines].join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `etch-properties-${currentMonth}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    router.refresh();
   }
 
   const hoursFor = (pmId: string) =>
@@ -356,237 +280,18 @@ export default function AdminDashboard({
         </section>
       </div>
 
-      {/* Property management + reassignment (the drill-down target) */}
-      <section>
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
-            Properties
-          </h2>
-          <p className="text-sm font-semibold tabular-nums text-gray-400">
-            {filtered.length}
-            {filtered.length !== rows.length && (
-              <span className="text-gray-300"> / {rows.length}</span>
-            )}
-          </p>
-        </div>
-
-        {/* Filter toolbar */}
-        <div className="rounded-2xl border border-etch-soft p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Status segmented pills */}
-            <div className="flex items-center gap-1 rounded-full bg-etch-soft p-1">
-              {([null, "todo", "open", "sent"] as const).map((b) => {
-                const active = bucketFilter === b;
-                const label =
-                  b === null ? "All" : BUCKET_LABEL[b];
-                const count =
-                  b === null ? rows.length : kpis[b];
-                return (
-                  <button
-                    key={b ?? "all"}
-                    onClick={() => setBucketFilter(b)}
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-                      active ? "bg-surface text-etch-ink shadow-sm" : "text-gray-500"
-                    }`}
-                  >
-                    {b && <span className={`h-1.5 w-1.5 rounded-full ${BUCKET_DOT[b]}`} />}
-                    {label}
-                    <span className="tabular-nums text-gray-400">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <select
-              value={pmFilter ?? ""}
-              onChange={(e) => setPmFilter(e.target.value || null)}
-              className="rounded-full border border-etch-soft bg-surface px-3.5 py-2 text-xs font-semibold outline-none focus:border-etch-bright"
-            >
-              <option value="">All managers</option>
-              {pms.map((pm) => (
-                <option key={pm.id} value={pm.id}>
-                  {pm.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="rounded-full border border-etch-soft bg-surface px-3.5 py-2 text-xs font-semibold outline-none focus:border-etch-bright"
-            >
-              <option value="name">Sort: Name</option>
-              <option value="status">Sort: Status</option>
-              <option value="pm">Sort: Manager</option>
-            </select>
-
-            <div className="relative min-w-[180px] flex-1">
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search name or address…"
-                className="w-full rounded-full border border-etch-soft bg-surface px-4 py-2 text-sm outline-none focus:border-etch-bright"
-              />
-            </div>
-
-            <button
-              onClick={exportCsv}
-              className="shrink-0 rounded-full border border-etch-soft px-4 py-2 text-xs font-bold text-gray-600 transition-transform active:scale-[0.96] hover:border-etch-bright hover:text-etch-mid"
-            >
-              Export CSV
-            </button>
-
-            {(bucketFilter || pmFilter || query) && (
-              <button
-                onClick={() => {
-                  setBucketFilter(null);
-                  setPmFilter(null);
-                  setQuery("");
-                }}
-                className="shrink-0 text-xs font-bold uppercase tracking-wider text-etch-mid"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-3 overflow-hidden rounded-2xl border border-etch-soft">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-etch-soft bg-etch-soft/40 text-[10px] uppercase tracking-wider text-gray-400">
-                <th className="w-10 py-2.5 pl-4">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all shown"
-                    className="h-4 w-4 accent-etch-bright align-middle"
-                    checked={filtered.length > 0 && filtered.every((p) => selected.has(p.id))}
-                    onChange={(e) =>
-                      setSelected(
-                        e.target.checked ? new Set(filtered.map((p) => p.id)) : new Set()
-                      )
-                    }
-                  />
-                </th>
-                <th className="py-2.5 font-bold">Property</th>
-                <th className="hidden py-2.5 font-bold lg:table-cell">Address</th>
-                <th className="py-2.5 font-bold">Status</th>
-                <th className="py-2.5 pr-4 font-bold">Manager</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((p) => (
-                <tr
-                  key={p.id}
-                  className={`border-b border-etch-soft transition-colors last:border-0 ${
-                    selected.has(p.id) ? "bg-etch-bright/5" : "hover:bg-etch-soft/40"
-                  }`}
-                >
-                  <td className="py-2.5 pl-4">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${p.name}`}
-                      className="h-4 w-4 accent-etch-bright align-middle"
-                      checked={selected.has(p.id)}
-                      onChange={() => toggleSel(p.id)}
-                    />
-                  </td>
-                  <td className="py-2 pr-3">
-                    <Link href={`/properties/${p.id}`} className="group flex items-center gap-2.5">
-                      {p.coverUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={p.coverUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
-                      ) : (
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-etch-bright/15 text-xs font-extrabold text-etch-mid">
-                          {p.name.replace(/^TEST · /, "").charAt(0)}
-                        </span>
-                      )}
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold group-hover:text-etch-mid">
-                          {p.name}
-                        </span>
-                        <span className="block truncate text-xs text-gray-400 lg:hidden">
-                          {p.city}
-                        </span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td className="hidden py-2 pr-3 text-gray-500 lg:table-cell">
-                    {p.address}
-                  </td>
-                  <td className="py-2 pr-3">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${BUCKET_BADGE[p.bucket]}`}
-                    >
-                      <span className={`h-1.5 w-1.5 rounded-full ${BUCKET_DOT[p.bucket]}`} />
-                      {BUCKET_LABEL[p.bucket]}
-                    </span>
-                  </td>
-                  <td className="py-2 pr-4">
-                    <select
-                      value={p.pmId ?? ""}
-                      disabled={reassigning === p.id}
-                      onChange={(e) => reassign(p.id, e.target.value)}
-                      className="max-w-[170px] rounded-[5px] border border-etch-soft bg-surface px-2 py-1.5 text-sm outline-none focus:border-etch-bright disabled:opacity-50"
-                    >
-                      <option value="" disabled>
-                        Unassigned
-                      </option>
-                      {pms.map((pm) => (
-                        <option key={pm.id} value={pm.id}>
-                          {pm.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-sm text-gray-400">
-                    No properties match these filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Bulk reassignment bar */}
-      {selected.size > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-etch-soft bg-surface/95 px-4 py-3 backdrop-blur safe-bottom">
-          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-3 px-0 lg:px-4">
-            <p className="text-sm font-bold">{selected.size} selected</p>
-            <select
-              value={bulkPm}
-              onChange={(e) => setBulkPm(e.target.value)}
-              className="rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
-            >
-              <option value="">Assign to…</option>
-              {pms.map((pm) => (
-                <option key={pm.id} value={pm.id}>
-                  {pm.name}
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={bulkReassign}
-              disabled={!bulkPm || bulkBusy}
-              className="rounded-full bg-etch-bright px-5 py-2 text-sm font-bold text-white transition-transform active:scale-[0.96] disabled:opacity-40"
-            >
-              {bulkBusy ? "Assigning…" : `Reassign ${selected.size}`}
-            </button>
-            <button
-              onClick={() => setSelected(new Set())}
-              className="text-xs font-bold uppercase tracking-wider text-gray-400"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Property management + reassignment — shadcn/TanStack data table */}
+      <PropertiesDataTable
+        data={rows}
+        pms={pms}
+        kpis={kpis}
+        statusFilter={bucketFilter}
+        setStatusFilter={setBucketFilter}
+        pmFilter={pmFilter}
+        setPmFilter={setPmFilter}
+        onReassign={reassign}
+        onBulkReassign={bulkReassign}
+      />
 
       {/* Combined activity across all managers */}
       <section>
