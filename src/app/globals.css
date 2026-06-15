@@ -19,8 +19,10 @@
 }
 
 /* Dark theme: separate neutral scale, not an inversion. Off-black page,
-   slightly lifted surfaces, brightened (still desaturated) accents. */
-.dark {
+   slightly lifted surfaces, brightened (still desaturated) accents.
+   Uses `:root.dark` (specificity 0,2,0) so these win over shadcn's later
+   `:root {}` light tokens, which would otherwise tie and override. */
+:root.dark {
   --color-page: #101010;
   --color-surface: #1a1a1a;
   --color-etch-soft: #272727;
