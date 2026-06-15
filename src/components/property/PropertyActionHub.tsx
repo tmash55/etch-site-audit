@@ -1,18 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { startAudit } from "@/app/(app)/properties/[id]/actions";
-import type { Audit, AuditStatus, Property } from "@/lib/types";
+import type {
+  Audit,
+  AuditStatus,
+  Property,
+  PropertyVisit,
+} from "@/lib/types";
+import PropertyAvatar from "./PropertyAvatar";
+import type { PropertyTab } from "./PropertyTabs";
 import {
+  EditIcon,
   MailIcon,
   MapPinIcon,
   PhoneIcon,
   PlusIcon,
   PulseIcon,
+  XIcon,
 } from "@/components/icons";
-
-type Tab = "overview" | "notes" | "photos" | "reports" | "activity";
 
 const STATUS_BADGE: Record<AuditStatus | "none", { label: string; cls: string }> = {
   none: { label: "Not started", cls: "bg-etch-soft text-gray-500" },
@@ -41,13 +48,31 @@ function primaryAction(audit: Audit | null, latestReportUrl: string | null) {
   }
 }
 
+function Elapsed({ since }: { since: string }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const start = new Date(since).getTime();
+    const update = () => setSecs(Math.max(0, Math.floor((Date.now() - start) / 1000)));
+    update();
+    const t = setInterval(update, 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  const mm = Math.floor(secs / 60);
+  const ss = String(secs % 60).padStart(2, "0");
+  return (
+    <span className="tabular-nums">
+      {mm}:{ss}
+    </span>
+  );
+}
+
 export default function PropertyActionHub({
   property,
   monthlyAudit,
   latestReportUrl,
   monthLabel,
+  coverCandidates,
   tags,
-  nextAuditOn,
   openFollowUps,
   activeVisit,
   onTab,
@@ -57,11 +82,11 @@ export default function PropertyActionHub({
   monthlyAudit: Audit | null;
   latestReportUrl: string | null;
   monthLabel: string;
+  coverCandidates: string[];
   tags: string[];
-  nextAuditOn: string | null;
   openFollowUps: number;
-  activeVisit: boolean;
-  onTab: (t: Tab) => void;
+  activeVisit: PropertyVisit | null;
+  onTab: (t: PropertyTab) => void;
   onStartVisit: () => void;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
@@ -74,21 +99,70 @@ export default function PropertyActionHub({
 
   return (
     <div>
-      <Link href="/" className="text-sm font-semibold text-etch-mid">
-        ← Properties
-      </Link>
-
-      <div className="mt-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold tracking-tight">{property.name}</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            {property.address_line_1}, {property.city}, {property.state} {property.postal_code}
-          </p>
-        </div>
-        <span className={`mt-1 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${badge.cls}`}>
-          {badge.label}
-        </span>
+      {/* Top row: back + edit */}
+      <div className="flex items-center justify-between">
+        <Link href="/" className="text-sm font-semibold text-etch-mid">
+          ← Properties
+        </Link>
+        <Link
+          href={`/properties/${property.id}/edit`}
+          aria-label="Edit property details"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-etch-soft text-gray-500 transition-transform active:scale-[0.95]"
+        >
+          <EditIcon className="h-4 w-4" />
+        </Link>
       </div>
+
+      {/* Identity */}
+      <div className="mt-2 flex flex-col items-center text-center">
+        <PropertyAvatar
+          propertyId={property.id}
+          propertyName={property.name}
+          initialUrl={property.cover_photo_url ?? null}
+          candidates={coverCandidates}
+        />
+        <div className="mt-3 flex items-center gap-2">
+          <h1 className="text-xl font-extrabold tracking-tight">{property.name}</h1>
+          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}>
+            {badge.label}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-gray-500">
+          {property.address_line_1}, {property.city}, {property.state}{" "}
+          {property.postal_code}
+        </p>
+        <p className="mt-0.5 text-sm font-semibold">
+          {property.owner_contact_name}
+        </p>
+        {tags.length > 0 && (
+          <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+            {tags.map((t) => (
+              <span
+                key={t}
+                className="rounded-full bg-etch-bright/10 px-2.5 py-1 text-[11px] font-semibold text-etch-deep dark:text-etch-bright"
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Active visit timer bar */}
+      {activeVisit && (
+        <button
+          onClick={() => onTab("overview")}
+          className="mt-4 flex w-full items-center justify-between rounded-full border-2 border-etch-bright bg-etch-bright/5 px-4 py-2.5 text-left transition-transform active:scale-[0.99]"
+        >
+          <span className="flex items-center gap-2 text-sm font-bold text-etch-mid">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-etch-bright" />
+            On site
+          </span>
+          <span className="text-lg font-extrabold tracking-tight text-etch-mid">
+            <Elapsed since={activeVisit.started_at} />
+          </span>
+        </button>
+      )}
 
       {/* Primary audit action */}
       <div className="mt-4">
@@ -123,31 +197,13 @@ export default function PropertyActionHub({
           </form>
         )}
 
-        {/* Custom audit secondary option */}
+        {/* Custom audit secondary option — opens a popup */}
         <button
-          onClick={() => setCustomOpen((v) => !v)}
+          onClick={() => setCustomOpen(true)}
           className="mt-2 flex w-full items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 transition-colors hover:text-etch-mid"
         >
           <PlusIcon className="h-3.5 w-3.5" /> Custom Audit
         </button>
-        {customOpen && (
-          <form action={startAudit} className="mt-2 flex gap-2">
-            <input type="hidden" name="propertyId" value={property.id} />
-            <input type="hidden" name="auditType" value="custom" />
-            <input
-              name="title"
-              required
-              placeholder="e.g. Irrigation check, Storm damage…"
-              className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-sm outline-none focus:border-etch-bright"
-            />
-            <button
-              type="submit"
-              className="shrink-0 rounded-full bg-etch-deep px-5 py-2.5 text-sm font-bold text-white transition-transform active:scale-[0.96]"
-            >
-              Start
-            </button>
-          </form>
-        )}
       </div>
 
       {/* Quick actions */}
@@ -172,7 +228,7 @@ export default function PropertyActionHub({
           <span className="text-[10px] font-bold">Email</span>
         </a>
         <button
-          onClick={onStartVisit}
+          onClick={() => (activeVisit ? onTab("overview") : onStartVisit())}
           className={`flex flex-col items-center gap-1 rounded-xl py-2.5 transition-transform active:scale-[0.95] ${
             activeVisit ? "bg-etch-bright text-white" : "bg-etch-bright/10 text-etch-mid"
           }`}
@@ -189,24 +245,58 @@ export default function PropertyActionHub({
         </button>
       </div>
 
-      {/* Context strip */}
-      {(tags.length > 0 || nextAuditOn || openFollowUps > 0) && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {tags.map((t) => (
-            <span key={t} className="rounded-full bg-etch-bright/10 px-2.5 py-1 text-[11px] font-semibold text-etch-deep dark:text-etch-bright">
-              {t}
-            </span>
-          ))}
-          {nextAuditOn && (
-            <button onClick={() => onTab("overview")} className="rounded-full border border-etch-soft px-2.5 py-1 text-[11px] font-semibold text-gray-500">
-              Scheduled {nextAuditOn}
-            </button>
-          )}
-          {openFollowUps > 0 && (
-            <button onClick={() => onTab("notes")} className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-              {openFollowUps} follow-up{openFollowUps > 1 ? "s" : ""} due
-            </button>
-          )}
+      {/* Open follow-ups — an actionable nudge */}
+      {openFollowUps > 0 && (
+        <div className="mt-3 flex justify-center">
+          <button
+            onClick={() => onTab("notes")}
+            className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800"
+          >
+            {openFollowUps} follow-up{openFollowUps > 1 ? "s" : ""} due
+          </button>
+        </div>
+      )}
+
+      {/* Custom audit popup */}
+      {customOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            aria-label="Close"
+            onClick={() => setCustomOpen(false)}
+            className="absolute inset-0 bg-black/50"
+          />
+          <div className="relative w-full max-w-sm rounded-2xl bg-surface p-5 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">Custom audit</h2>
+              <button
+                onClick={() => setCustomOpen(false)}
+                aria-label="Close"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-etch-soft"
+              >
+                <XIcon />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-gray-500">
+              Name a one-off audit — e.g. a storm check or irrigation review.
+            </p>
+            <form action={startAudit} className="mt-4">
+              <input type="hidden" name="propertyId" value={property.id} />
+              <input type="hidden" name="auditType" value="custom" />
+              <input
+                name="title"
+                required
+                autoFocus
+                placeholder="e.g. Irrigation check, Storm damage…"
+                className="w-full rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-base outline-none focus:border-etch-bright"
+              />
+              <button
+                type="submit"
+                className="mt-3 w-full rounded-full bg-etch-deep py-3 text-sm font-bold text-white transition-transform active:scale-[0.98]"
+              >
+                Start Custom Audit
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>

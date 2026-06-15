@@ -13,7 +13,14 @@ import PropertyView from "@/components/property/PropertyView";
 import type { PropertyTab } from "@/components/property/PropertyTabs";
 import type { PropertyPhoto } from "@/components/property/PropertyPhotosPanel";
 
-const VALID_TABS = ["overview", "notes", "photos", "reports", "activity"];
+const VALID_TABS = [
+  "overview",
+  "notes",
+  "schedule",
+  "photos",
+  "reports",
+  "activity",
+];
 
 export default async function PropertyPage({
   params,

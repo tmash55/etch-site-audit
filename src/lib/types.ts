@@ -39,6 +39,7 @@ export interface Property {
   cover_photo_path?: string | null;
   next_audit_on?: string | null;
   next_audit_note?: string | null;
+  audit_recurring?: boolean;
   active: boolean;
   created_at: string;
 }

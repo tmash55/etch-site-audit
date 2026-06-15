@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { formatAuditMonth, formatDate } from "@/lib/dates";
+import { formatAuditMonth } from "@/lib/dates";
 import {
   AUDIT_STATUS_LABELS,
   type Audit,
@@ -22,7 +22,6 @@ import VisitTracker from "@/components/VisitTracker";
 import PropertyMeta from "@/components/PropertyMeta";
 import OwnerNotes from "@/components/OwnerNotes";
 import Reminders from "@/components/Reminders";
-import CoverPhotoPicker from "@/components/CoverPhotoPicker";
 import ScheduleAudit from "@/components/ScheduleAudit";
 import ActivityFeed from "@/components/ActivityFeed";
 
@@ -87,10 +86,10 @@ export default function PropertyView({
         monthlyAudit={monthlyAudit}
         latestReportUrl={latestReportUrl}
         monthLabel={month}
+        coverCandidates={coverCandidates}
         tags={tags.map((t) => t.name)}
-        nextAuditOn={property.next_audit_on ? formatDate(property.next_audit_on) : null}
         openFollowUps={openFollowUps}
-        activeVisit={!!activeVisit}
+        activeVisit={activeVisit}
         onTab={setTab}
         onStartVisit={startVisit}
       />
@@ -100,17 +99,6 @@ export default function PropertyView({
       <div className="mt-5">
         {tab === "overview" && (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-etch-soft p-4">
-              <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-                Primary Contact
-              </p>
-              <p className="mt-1 font-bold">{property.owner_contact_name}</p>
-              <p className="truncate text-sm text-gray-500">{property.owner_contact_email}</p>
-              {property.owner_contact_phone && (
-                <p className="text-sm text-gray-500">{property.owner_contact_phone}</p>
-              )}
-            </div>
-
             <div className="rounded-2xl border border-etch-soft p-4">
               <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
                 {month} Audit
@@ -132,6 +120,28 @@ export default function PropertyView({
               )}
             </div>
 
+            {/* Primary contact detail (name/badge live in the header) */}
+            <div className="rounded-2xl border border-etch-soft p-4">
+              <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+                Primary Contact
+              </p>
+              <p className="mt-1 font-bold">{property.owner_contact_name}</p>
+              <a
+                href={`mailto:${property.owner_contact_email}`}
+                className="block truncate text-sm text-etch-mid"
+              >
+                {property.owner_contact_email}
+              </a>
+              {property.owner_contact_phone && (
+                <a
+                  href={`tel:${property.owner_contact_phone}`}
+                  className="text-sm text-etch-mid"
+                >
+                  {property.owner_contact_phone}
+                </a>
+              )}
+            </div>
+
             {crmReady && (
               <VisitTracker
                 propertyId={property.id}
@@ -140,19 +150,16 @@ export default function PropertyView({
                 recentVisits={pastVisits}
               />
             )}
-
-            <ScheduleAudit
-              propertyId={property.id}
-              initialDate={property.next_audit_on ?? null}
-              initialNote={property.next_audit_note ?? null}
-            />
-
-            <CoverPhotoPicker
-              propertyId={property.id}
-              initialUrl={property.cover_photo_url ?? null}
-              candidates={coverCandidates}
-            />
           </div>
+        )}
+
+        {tab === "schedule" && (
+          <ScheduleAudit
+            propertyId={property.id}
+            initialDate={property.next_audit_on ?? null}
+            initialNote={property.next_audit_note ?? null}
+            initialRecurring={property.audit_recurring ?? false}
+          />
         )}
 
         {tab === "notes" && (
@@ -196,14 +203,6 @@ export default function PropertyView({
           ))}
       </div>
 
-      <div className="mt-10 text-center">
-        <a
-          href={`/properties/${property.id}/edit`}
-          className="text-xs font-semibold uppercase tracking-wider text-gray-400"
-        >
-          Edit property details
-        </a>
-      </div>
     </div>
   );
 }

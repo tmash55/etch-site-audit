@@ -1,10 +1,17 @@
 "use client";
 
-export type PropertyTab = "overview" | "notes" | "photos" | "reports" | "activity";
+export type PropertyTab =
+  | "overview"
+  | "notes"
+  | "schedule"
+  | "photos"
+  | "reports"
+  | "activity";
 
 const TABS: { key: PropertyTab; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "notes", label: "Notes" },
+  { key: "schedule", label: "Schedule" },
   { key: "photos", label: "Photos" },
   { key: "reports", label: "Reports" },
   { key: "activity", label: "Activity" },
@@ -18,7 +25,7 @@ export default function PropertyTabs({
   onTab: (t: PropertyTab) => void;
 }) {
   return (
-    <div className="-mx-4 mt-6 overflow-x-auto border-b border-etch-soft px-4">
+    <div className="no-scrollbar -mx-4 mt-6 overflow-x-auto border-b border-etch-soft px-4">
       <div className="flex w-max gap-1">
         {TABS.map((t) => (
           <button
