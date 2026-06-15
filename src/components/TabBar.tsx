@@ -23,6 +23,7 @@ const MORE_LINKS = [
   { href: "/properties/new", label: "Add Property" },
   { href: "/import", label: "Import from CSV" },
 ];
+const ADMIN_LINK = { href: "/admin", label: "Team Dashboard" };
 
 function Tab({
   href,
@@ -48,9 +49,10 @@ function Tab({
   );
 }
 
-export default function TabBar() {
+export default function TabBar({ isAdmin = false }: { isAdmin?: boolean }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreLinks = isAdmin ? [ADMIN_LINK, ...MORE_LINKS] : MORE_LINKS;
 
   if (!VISIBLE_ON.has(pathname)) return null;
 
@@ -118,7 +120,7 @@ export default function TabBar() {
                 </button>
               </div>
               <nav className="px-6 pb-2">
-                {MORE_LINKS.map((l) => (
+                {moreLinks.map((l) => (
                   <Link
                     key={l.href}
                     href={l.href}

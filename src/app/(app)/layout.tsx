@@ -9,8 +9,15 @@ import { ThemeToggleButton } from "@/components/ThemeToggle";
 export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const { user } = await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) redirect("/login");
+
+  const { data: profile } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  const isAdmin = !!profile && ["admin", "manager"].includes(profile.role);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -38,6 +45,14 @@ export default async function AppLayout({
             </span>
           </Link>
           <nav className="hidden items-center gap-5 sm:flex">
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="text-[11px] font-bold uppercase tracking-wider text-etch-mid transition-colors hover:text-etch-bright"
+              >
+                Team
+              </Link>
+            )}
             <Link
               href="/reports"
               className="text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid"
@@ -61,7 +76,7 @@ export default async function AppLayout({
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-4 safe-bottom">
         {children}
       </main>
-      <TabBar />
+      <TabBar isAdmin={isAdmin} />
     </div>
   );
 }
