@@ -13,12 +13,14 @@ function minutesBetween(a: string, b: string): number {
 }
 
 function Elapsed({ since }: { since: string }) {
-  const [, setTick] = useState(0);
+  const [secs, setSecs] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    const start = new Date(since).getTime();
+    const update = () => setSecs(Math.max(0, Math.floor((Date.now() - start) / 1000)));
+    update();
+    const t = setInterval(update, 1000);
     return () => clearInterval(t);
-  }, []);
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 1000));
+  }, [since]);
   const mm = Math.floor(secs / 60);
   const ss = String(secs % 60).padStart(2, "0");
   return (
@@ -121,7 +123,7 @@ export default function VisitTracker({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
-            placeholder="Talked to the owner about… noticed… they asked for…"
+            placeholder="Talked to the contact about… noticed… they asked for…"
             className="mt-2 w-full rounded-[5px] border border-etch-soft bg-surface p-3 text-base outline-none focus:border-etch-bright"
           />
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
@@ -131,7 +133,7 @@ export default function VisitTracker({
               onChange={(e) => setTalked(e.target.checked)}
               className="h-4 w-4 accent-etch-bright"
             />
-            Talked to the owner
+            Talked to the contact
           </label>
           <button
             onClick={saveVisitNotes}
@@ -168,7 +170,7 @@ export default function VisitTracker({
               </div>
               {v.talked_to_owner && (
                 <p className="mt-0.5 flex items-center gap-1 text-xs font-bold text-etch-mid">
-                  <CheckIcon className="h-3 w-3" /> Talked to owner
+                  <CheckIcon className="h-3 w-3" /> Talked to contact
                 </p>
               )}
               {v.notes && (

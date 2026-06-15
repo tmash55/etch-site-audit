@@ -160,8 +160,12 @@ function minimalPages(d: ReportData): string[] {
 /* ------------------------------------------------------------------ */
 
 function coverPage(d: ReportData, template: ReportTemplate): string {
-  const hero =
-    byCategory(d.photos, ["looks_good"])[0] ?? d.photos[0] ?? null;
+  // Property cover photo wins; otherwise fall back to a looks-good shot.
+  const coverUrl =
+    d.property.cover_photo_url ??
+    byCategory(d.photos, ["looks_good"])[0]?.storage_url ??
+    d.photos[0]?.storage_url ??
+    null;
   const reportType =
     REPORT_TEMPLATES.find((t) => t.value === template)?.reportType ??
     "Site Audit";
@@ -192,7 +196,7 @@ function coverPage(d: ReportData, template: ReportTemplate): string {
       </div>
     </div>
     <div class="cover-right">
-      ${hero ? `<img src="${hero.storage_url}" alt="" />` : ""}
+      ${coverUrl ? `<img src="${coverUrl}" alt="" />` : ""}
       <div class="summary-block">
         <div class="label sm">Summary</div>
         <p>${esc(d.copy.executive_summary)}</p>

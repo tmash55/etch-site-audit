@@ -12,6 +12,8 @@ import PropertyMeta from "@/components/PropertyMeta";
 import VisitTracker from "@/components/VisitTracker";
 import Reminders from "@/components/Reminders";
 import OwnerNotes from "@/components/OwnerNotes";
+import CoverPhotoPicker from "@/components/CoverPhotoPicker";
+import ScheduleAudit from "@/components/ScheduleAudit";
 import type { PropertyReminder, PropertyVisit } from "@/lib/types";
 import { MailIcon, MapPinIcon, PhoneIcon } from "@/components/icons";
 
@@ -37,6 +39,7 @@ export default async function PropertyPage({
     { data: allTags },
     visitsRes,
     remindersRes,
+    { data: candidatePhotos },
   ] = await Promise.all([
     supabase
       .from("audits")
@@ -60,6 +63,12 @@ export default async function PropertyPage({
       .eq("property_id", id)
       .order("created_at", { ascending: false })
       .limit(50),
+    supabase
+      .from("audit_photos")
+      .select("storage_url, audits!inner(property_id)")
+      .eq("audits.property_id", id)
+      .order("created_at", { ascending: false })
+      .limit(12),
   ]);
 
   // The visits/reminders tables ship in migration 0006 — until it's applied,
@@ -116,10 +125,10 @@ export default async function PropertyPage({
         </p>
       </div>
 
-      {/* Owner contact — call, email, or navigate in one tap. */}
+      {/* Primary contact — call, email, or navigate in one tap. */}
       <div className="mt-4 rounded-2xl border border-etch-soft p-4">
         <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-          Owner
+          Primary Contact
         </p>
         <p className="mt-1 font-bold">{property.owner_contact_name}</p>
         <p className="truncate text-sm text-gray-500">
@@ -160,6 +169,24 @@ export default async function PropertyPage({
           </a>
         </div>
       </div>
+
+      <CoverPhotoPicker
+        propertyId={property.id}
+        initialUrl={property.cover_photo_url ?? null}
+        candidates={[
+          ...new Set(
+            ((candidatePhotos ?? []) as { storage_url: string }[]).map(
+              (p) => p.storage_url
+            )
+          ),
+        ]}
+      />
+
+      <ScheduleAudit
+        propertyId={property.id}
+        initialDate={property.next_audit_on ?? null}
+        initialNote={property.next_audit_note ?? null}
+      />
 
       {crmReady && (
         <VisitTracker

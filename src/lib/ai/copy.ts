@@ -26,7 +26,7 @@ const ReportCopySchema = z.object({
         z.object({
           title: z.string(),
           description: z.string(),
-          benefit: z.string().describe("Benefit to the property owner"),
+          benefit: z.string().describe("Benefit to the primary contact"),
         })
       ),
     })
@@ -55,7 +55,7 @@ const ReportCopySchema = z.object({
   email_body: z
     .string()
     .describe(
-      "Short friendly email to the property owner introducing the attached report"
+      "Short friendly email to the property's primary contact introducing the attached report"
     ),
 });
 
@@ -106,7 +106,7 @@ Project manager: ${pmName}
 Audit month: ${auditMonthLabel}
 ${
   property.owner_interests
-    ? `\nWhat this owner cares about (use to tailor tone and enhancement recommendations, never quote directly): ${property.owner_interests}`
+    ? `\nWhat this contact cares about (use to tailor tone and enhancement recommendations, never quote directly): ${property.owner_interests}`
     : ""
 }${
   property.opportunity_notes

@@ -89,11 +89,11 @@ export default function PropertyForm({
       </div>
 
       <div className="space-y-2.5">
-        <label className={labelClass}>Owner Contact</label>
+        <label className={labelClass}>Primary Contact</label>
         <input
           name="owner_contact_name"
           required
-          placeholder="Owner name"
+          placeholder="Contact name"
           defaultValue={property?.owner_contact_name ?? ""}
           className={inputClass}
         />
@@ -102,7 +102,7 @@ export default function PropertyForm({
           required
           type="email"
           inputMode="email"
-          placeholder="Owner email (reports send here)"
+          placeholder="Contact email (reports send here)"
           defaultValue={property?.owner_contact_email ?? ""}
           className={inputClass}
         />
@@ -110,7 +110,7 @@ export default function PropertyForm({
           name="owner_contact_phone"
           type="tel"
           inputMode="tel"
-          placeholder="Owner phone (optional)"
+          placeholder="Contact phone (optional)"
           defaultValue={property?.owner_contact_phone ?? ""}
           className={inputClass}
         />

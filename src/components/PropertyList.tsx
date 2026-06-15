@@ -87,14 +87,30 @@ export default function PropertyList({
   // Bulk tagging: select rows, then apply a tag to all of them.
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // Optimistic overlay of tags applied this session (server props lag refresh).
+  // Optimistic overlays of tags added / removed this session (props lag refresh).
   const [extraTags, setExtraTags] = useState<Record<string, string[]>>({});
+  const [removedTags, setRemovedTags] = useState<Record<string, string[]>>({});
+  const [tagMode, setTagMode] = useState<"add" | "remove">("add");
   const [newTag, setNewTag] = useState("");
   const [applying, setApplying] = useState(false);
   const [justApplied, setJustApplied] = useState<string | null>(null);
 
-  const tagsFor = (id: string): string[] =>
-    [...new Set([...(tagsByProperty[id] ?? []), ...(extraTags[id] ?? [])])].sort();
+  const tagsFor = (id: string): string[] => {
+    const removed = new Set(removedTags[id] ?? []);
+    return [
+      ...new Set([...(tagsByProperty[id] ?? []), ...(extraTags[id] ?? [])]),
+    ]
+      .filter((t) => !removed.has(t))
+      .sort();
+  };
+
+  // Tags present on at least one selected property (the removable set).
+  const removableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const id of selected) for (const t of tagsFor(id)) set.add(t);
+    return [...set].sort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, tagsByProperty, extraTags, removedTags]);
 
   const allTags = useMemo(
     () =>
@@ -138,7 +154,7 @@ export default function PropertyList({
       );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [properties, query, activeTag, activeGroup, auditsByProperty, tagsByProperty, extraTags]);
+  }, [properties, query, activeTag, activeGroup, auditsByProperty, tagsByProperty, extraTags, removedTags]);
 
   const sections = useMemo(() => {
     const byGroup = new Map<StatusGroup, Property[]>();
@@ -166,6 +182,7 @@ export default function PropertyList({
     setSelectMode(false);
     setSelected(new Set());
     setNewTag("");
+    setTagMode("add");
   }
 
   async function applyTag(rawName: string) {
@@ -203,12 +220,64 @@ export default function PropertyList({
         }
         return next;
       });
+      // Re-adding clears any pending removal of the same tag.
+      setRemovedTags((prev) => {
+        const next = { ...prev };
+        for (const id of ids) {
+          next[id] = (next[id] ?? []).filter((t) => t !== tag!.name);
+        }
+        return next;
+      });
       setNewTag("");
       setJustApplied(`"${tag.name}" added to ${ids.length} propert${ids.length === 1 ? "y" : "ies"}`);
       setTimeout(() => setJustApplied(null), 2500);
       router.refresh();
     } catch {
       setJustApplied("Tagging failed — check your connection and retry");
+      setTimeout(() => setJustApplied(null), 3000);
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  async function removeTag(name: string) {
+    if (selected.size === 0 || applying) return;
+    setApplying(true);
+    try {
+      const supabase = createClient();
+      const { data: tag } = await supabase
+        .from("tags")
+        .select("id, name")
+        .ilike("name", name)
+        .maybeSingle();
+      if (!tag) throw new Error("tag not found");
+      const ids = [...selected];
+      const { error } = await supabase
+        .from("property_tags")
+        .delete()
+        .eq("tag_id", tag.id)
+        .in("property_id", ids);
+      if (error) throw error;
+
+      setRemovedTags((prev) => {
+        const next = { ...prev };
+        for (const id of ids) {
+          next[id] = [...new Set([...(next[id] ?? []), tag.name])];
+        }
+        return next;
+      });
+      setExtraTags((prev) => {
+        const next = { ...prev };
+        for (const id of ids) {
+          next[id] = (next[id] ?? []).filter((t) => t !== tag.name);
+        }
+        return next;
+      });
+      setJustApplied(`"${tag.name}" removed from ${ids.length} propert${ids.length === 1 ? "y" : "ies"}`);
+      setTimeout(() => setJustApplied(null), 2500);
+      router.refresh();
+    } catch {
+      setJustApplied("Removing failed — check your connection and retry");
       setTimeout(() => setJustApplied(null), 3000);
     } finally {
       setApplying(false);
@@ -496,42 +565,88 @@ export default function PropertyList({
                 </button>
               )}
             </div>
-            <div className="-mx-4 mt-2 overflow-x-auto px-4">
-              <div className="flex w-max items-center gap-1.5 pb-1">
-                {allTags.map((tag) => (
-                  <button
-                    key={tag}
-                    onClick={() => applyTag(tag)}
-                    disabled={applying || selected.size === 0}
-                    className="rounded-full bg-etch-bright/10 px-3.5 py-2 text-xs font-bold text-etch-deep transition-transform active:scale-[0.95] disabled:opacity-40 dark:text-etch-bright"
-                  >
-                    + {tag}
-                  </button>
-                ))}
-              </div>
+            {/* Add / Remove mode toggle */}
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-full bg-etch-soft p-1">
+              {(["add", "remove"] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setTagMode(m)}
+                  className={`rounded-full py-1.5 text-xs font-bold capitalize transition-colors ${
+                    tagMode === m ? "bg-surface text-etch-ink shadow-sm" : "text-gray-500"
+                  }`}
+                >
+                  {m} tags
+                </button>
+              ))}
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                applyTag(newTag);
-              }}
-              className="mb-1 mt-1.5 flex gap-2"
-            >
-              <input
-                type="text"
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                placeholder="New tag…"
-                className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-sm outline-none focus:border-etch-bright"
-              />
-              <button
-                type="submit"
-                disabled={applying || selected.size === 0 || !newTag.trim()}
-                className="shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white transition-transform active:scale-[0.96] disabled:opacity-40"
-              >
-                {applying ? "Adding…" : "Add Tag"}
-              </button>
-            </form>
+
+            {tagMode === "add" ? (
+              <>
+                {allTags.length > 0 && (
+                  <div className="-mx-4 mt-2 overflow-x-auto px-4">
+                    <div className="flex w-max items-center gap-1.5 pb-1">
+                      {allTags.map((tag) => (
+                        <button
+                          key={tag}
+                          onClick={() => applyTag(tag)}
+                          disabled={applying || selected.size === 0}
+                          className="rounded-full bg-etch-bright/10 px-3.5 py-2 text-xs font-bold text-etch-deep transition-transform active:scale-[0.95] disabled:opacity-40 dark:text-etch-bright"
+                        >
+                          + {tag}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    applyTag(newTag);
+                  }}
+                  className="mb-1 mt-1.5 flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={newTag}
+                    onChange={(e) => setNewTag(e.target.value)}
+                    placeholder="New tag…"
+                    className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-sm outline-none focus:border-etch-bright"
+                  />
+                  <button
+                    type="submit"
+                    disabled={applying || selected.size === 0 || !newTag.trim()}
+                    className="shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white transition-transform active:scale-[0.96] disabled:opacity-40"
+                  >
+                    {applying ? "Adding…" : "Add Tag"}
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="-mx-4 mb-1 mt-2 overflow-x-auto px-4">
+                {selected.size === 0 ? (
+                  <p className="pb-2 text-xs text-gray-400">
+                    Select properties to remove their tags.
+                  </p>
+                ) : removableTags.length === 0 ? (
+                  <p className="pb-2 text-xs text-gray-400">
+                    The selected properties have no tags to remove.
+                  </p>
+                ) : (
+                  <div className="flex w-max items-center gap-1.5 pb-2">
+                    {removableTags.map((tag) => (
+                      <button
+                        key={tag}
+                        onClick={() => removeTag(tag)}
+                        disabled={applying}
+                        className="rounded-full bg-red-100 px-3.5 py-2 text-xs font-bold text-red-700 transition-transform active:scale-[0.95] disabled:opacity-40"
+                      >
+                        − {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -72,7 +72,7 @@ export default function Reminders({
           type="text"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Owner wants pricing on lighting…"
+          placeholder="Contact wants pricing on lighting…"
           className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-sm outline-none focus:border-etch-bright"
         />
         <input

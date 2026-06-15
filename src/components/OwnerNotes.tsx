@@ -7,7 +7,7 @@ import AutoTextarea from "./AutoTextarea";
 const FIELDS = [
   {
     key: "owner_interests" as const,
-    label: "What the owner cares about",
+    label: "What the contact cares about",
     placeholder:
       "Loves seasonal color, hates leaf litter on the patio, asked about a fire pit twice…",
   },
@@ -49,7 +49,7 @@ export default function OwnerNotes({
   return (
     <section className="mt-6">
       <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-        Owner Profile
+        Contact Profile
       </h2>
       {FIELDS.map((f) => (
         <div key={f.key} className="mt-2.5">

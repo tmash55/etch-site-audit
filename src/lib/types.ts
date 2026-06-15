@@ -34,6 +34,10 @@ export interface Property {
   notes: string | null;
   owner_interests?: string | null;
   opportunity_notes?: string | null;
+  cover_photo_url?: string | null;
+  cover_photo_path?: string | null;
+  next_audit_on?: string | null;
+  next_audit_note?: string | null;
   active: boolean;
   created_at: string;
 }

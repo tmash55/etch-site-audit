@@ -14,7 +14,10 @@ export function formatAuditMonth(auditMonth: string): string {
 }
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
+  // Date-only strings ("2026-06-16") parse as UTC midnight, which renders a
+  // day early in US timezones — pin them to local noon.
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
+  return d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",

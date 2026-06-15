@@ -4,9 +4,11 @@ import { requireUser } from "@/lib/supabase/server";
 import {
   currentAuditMonth,
   formatAuditMonth,
+  formatDate,
   lastAuditMonths,
   shortMonth,
 } from "@/lib/dates";
+import { MapPinIcon } from "@/components/icons";
 import PropertyList from "@/components/PropertyList";
 import type { Audit, Property } from "@/lib/types";
 
@@ -92,6 +94,16 @@ export default async function DashboardPage() {
     const pid = p.audits?.property_id;
     if (pid && !(pid in photoByProperty)) photoByProperty[pid] = p.storage_url;
   }
+  // A property cover photo, if set, overrides the latest-audit thumbnail.
+  for (const p of (properties ?? []) as Property[]) {
+    if (p.cover_photo_url) photoByProperty[p.id] = p.cover_photo_url;
+  }
+
+  // Scheduled "next audit" properties, pinned under Upcoming, soonest first.
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = ((properties ?? []) as Property[])
+    .filter((p) => p.next_audit_on)
+    .sort((a, b) => (a.next_audit_on! < b.next_audit_on! ? -1 : 1));
 
   const firstName = profile?.name?.split(" ")[0] ?? "there";
   const RING_C = 2 * Math.PI * 30;
@@ -119,6 +131,51 @@ export default async function DashboardPage() {
           + New Audit
         </Link>
       </div>
+
+      {/* Upcoming — scheduled audits pinned at the top */}
+      {upcoming.length > 0 && (
+        <div className="mb-5">
+          <h2 className="mb-2 flex items-baseline gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+            Upcoming
+            <span className="font-semibold text-gray-300">{upcoming.length}</span>
+          </h2>
+          <ul className="space-y-2">
+            {upcoming.map((p) => {
+              const overdue = p.next_audit_on! < today;
+              return (
+                <li key={p.id}>
+                  <Link
+                    href={`/properties/${p.id}`}
+                    className="flex items-center gap-3 rounded-2xl border border-etch-bright/40 bg-etch-bright/5 p-3 transition-transform active:scale-[0.99]"
+                  >
+                    <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-etch-bright text-white">
+                      <MapPinIcon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-bold">{p.name}</p>
+                      {p.next_audit_note && (
+                        <p className="truncate text-sm text-gray-500">
+                          {p.next_audit_note}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        overdue
+                          ? "bg-red-100 text-red-700"
+                          : "bg-etch-bright/15 text-etch-mid"
+                      }`}
+                    >
+                      {overdue ? "Overdue · " : ""}
+                      {formatDate(p.next_audit_on!)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {/* Stat band — grouped by borders, not boxes */}
       <div className="grid grid-cols-1 border-y border-etch-soft md:grid-cols-[1.6fr_1fr_1fr_1fr] md:divide-x md:divide-etch-soft">

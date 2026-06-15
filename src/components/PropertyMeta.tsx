@@ -181,7 +181,7 @@ export default function PropertyMeta({
         <textarea
           defaultValue={initialNotes ?? ""}
           onChange={(e) => saveNotes(e.target.value)}
-          placeholder="Gate codes, owner preferences, crew notes — anything the team should know about this property."
+          placeholder="Gate codes, contact preferences, crew notes — anything the team should know about this property."
           rows={3}
           className="mt-2 w-full rounded-xl border border-etch-soft p-3 text-sm leading-relaxed outline-none focus:border-etch-bright"
         />

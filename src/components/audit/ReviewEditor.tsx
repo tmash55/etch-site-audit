@@ -249,7 +249,7 @@ export default function ReviewEditor({
           </p>
           <p className="mt-1 text-sm text-emerald-800">
             {sentPreview.stubbed
-              ? "Email delivery is in preview mode (no provider configured yet), so nothing was actually sent. Here's what the owner will receive:"
+              ? "Email delivery is in preview mode (no provider configured yet), so nothing was actually sent. Here's what the primary contact will receive:"
               : `The report is on its way to ${sentPreview.to}:`}
           </p>
           <div className="mt-3 rounded-lg bg-surface p-3 text-sm">
@@ -514,7 +514,7 @@ export default function ReviewEditor({
 
       {/* Email */}
       <section className="mt-6">
-        <label className={sectionLabel}>Email to Owner</label>
+        <label className={sectionLabel}>Email to Primary Contact</label>
         <AutoTextarea
           value={copy.email_body}
           onChange={(e) => patchCopy({ email_body: e.target.value })}

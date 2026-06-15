@@ -35,7 +35,7 @@ function validate(fields: ReturnType<typeof readFields>): string | null {
     return "Fill in every field except address line 2 and phone.";
   }
   if (!/^\S+@\S+\.\S+$/.test(fields.owner_contact_email)) {
-    return "The owner email doesn't look right.";
+    return "That primary contact email doesn't look right.";
   }
   return null;
 }
