@@ -10,12 +10,14 @@ export default function AutoTextarea({
   className,
   rows = 3,
   placeholder,
+  inputRef,
 }: {
   value: string;
   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
   className?: string;
   rows?: number;
   placeholder?: string;
+  inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -28,7 +30,10 @@ export default function AutoTextarea({
 
   return (
     <textarea
-      ref={ref}
+      ref={(el) => {
+        ref.current = el;
+        if (inputRef) inputRef.current = el;
+      }}
       rows={rows}
       value={value}
       onChange={onChange}

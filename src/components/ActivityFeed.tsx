@@ -13,6 +13,7 @@ import {
   EditIcon,
   FileIcon,
   MailIcon,
+  MapPinIcon,
 } from "@/components/icons";
 
 const TYPE_ORDER: ActivityType[] = [
@@ -22,6 +23,7 @@ const TYPE_ORDER: ActivityType[] = [
   "report",
   "email",
   "property",
+  "followup",
 ];
 
 function dayLabel(iso: string): string {
@@ -46,6 +48,8 @@ function EntryIcon({ type }: { type: ActivityType }) {
       return <FileIcon className={cls} />;
     case "audit":
       return <CheckIcon className={cls} />;
+    case "followup":
+      return <MapPinIcon className={cls} />;
     default:
       return <EditIcon className={cls} />;
   }

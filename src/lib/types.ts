@@ -103,6 +103,8 @@ export interface AuditPhoto {
   caption: string | null;
   ai_caption: string | null;
   sort_order: number;
+  latitude: number | null;
+  longitude: number | null;
   taken_at: string | null;
 }
 

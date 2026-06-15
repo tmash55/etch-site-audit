@@ -9,13 +9,12 @@ import { rotateAuditPhoto } from "@/lib/photos";
 import { formatAuditMonth } from "@/lib/dates";
 import {
   PHOTO_CATEGORY_LABELS,
-  REPORT_TEMPLATES,
+  auditLabel,
   type Audit,
   type AuditNote,
   type AuditPhoto,
   type PhotoCategory,
   type Property,
-  type ReportTemplate,
 } from "@/lib/types";
 import VoiceRecorder from "./VoiceRecorder";
 import AutoTextarea from "@/components/AutoTextarea";
@@ -24,9 +23,10 @@ import {
   CameraIcon,
   CheckIcon,
   ChevronDownIcon,
+  EditIcon,
+  EyeIcon,
   PhotoIcon,
   RotateIcon,
-  SparkleIcon,
   XIcon,
 } from "@/components/icons";
 
@@ -44,6 +44,13 @@ const CATEGORY_CHIP: Record<PhotoCategory, string> = {
   other: "bg-gray-400",
 };
 
+const CATEGORY_DOT: Record<PhotoCategory, string> = {
+  looks_good: "bg-emerald-500",
+  needs_improvement: "bg-amber-500",
+  upsell: "bg-etch-bright",
+  other: "bg-gray-300",
+};
+
 export default function AuditCapture({
   audit,
   property,
@@ -59,17 +66,36 @@ export default function AuditCapture({
   const supabase = createClient();
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
   const [note, setNote] = useState<AuditNote>(initialNote);
-  const [template, setTemplate] = useState<ReportTemplate>(
-    audit.template ?? "standard"
-  );
   const [uploading, setUploading] = useState(0);
   const [rotating, setRotating] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
-  const [generating, setGenerating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [notesOpen, setNotesOpen] = useState(
+    Boolean(initialNote.raw_text?.trim() || initialNote.transcript?.trim())
+  );
+  const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const libraryInput = useRef<HTMLInputElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Best-effort location of the property, captured once and reused per photo.
+  const geo = useRef<{ lat: number; lng: number } | null>(null);
+
+  const title = auditLabel(audit, formatAuditMonth(audit.audit_month));
+  const editing = photos.find((p) => p.id === editingId) ?? null;
+
+  // Ask for location once on mount; if denied we simply save photos without it.
+  useEffect(() => {
+    if (!("geolocation" in navigator)) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        geo.current = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      },
+      () => {},
+      { timeout: 8000, maximumAge: 300000 }
+    );
+  }, []);
 
   // ---- photos ----
 
@@ -98,6 +124,9 @@ export default function AuditCapture({
               storage_url: publicUrl,
               category: "other",
               sort_order: photos.length,
+              latitude: geo.current?.lat ?? null,
+              longitude: geo.current?.lng ?? null,
+              taken_at: new Date().toISOString(),
             })
             .select("*")
             .single();
@@ -117,10 +146,7 @@ export default function AuditCapture({
     setPhotos((prev) =>
       prev.map((p) => (p.id === photo.id ? { ...p, category } : p))
     );
-    await supabase
-      .from("audit_photos")
-      .update({ category })
-      .eq("id", photo.id);
+    await supabase.from("audit_photos").update({ category }).eq("id", photo.id);
   }
 
   async function setCaption(photo: AuditPhoto, caption: string) {
@@ -134,6 +160,7 @@ export default function AuditCapture({
   }
 
   async function deletePhoto(photo: AuditPhoto) {
+    setEditingId(null);
     setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     await supabase.from("audit_photos").delete().eq("id", photo.id);
     await supabase.storage.from("audit-photos").remove([photo.storage_path]);
@@ -160,10 +187,7 @@ export default function AuditCapture({
     setNote((prev) => ({ ...prev, ...patch }));
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
-      await supabase
-        .from("audit_notes")
-        .update(patch)
-        .eq("id", initialNote.id);
+      await supabase.from("audit_notes").update(patch).eq("id", initialNote.id);
     }, 700);
   }
 
@@ -173,44 +197,50 @@ export default function AuditCapture({
     };
   }, []);
 
-  async function selectTemplate(value: ReportTemplate) {
-    setTemplate(value);
-    await supabase.from("audits").update({ template: value }).eq("id", audit.id);
-  }
-
   function handleTranscript(transcript: string, audioUrl: string | null) {
+    setNotesOpen(true);
     const combined = note.transcript
       ? `${note.transcript}\n\n${transcript}`
       : transcript;
     saveNotes({ transcript: combined, audio_url: audioUrl ?? note.audio_url });
   }
 
-  // ---- generate ----
+  function openNotes() {
+    setNotesOpen(true);
+    queueMicrotask(() => {
+      notesRef.current?.focus();
+      notesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
 
-  async function generateReport() {
+  // ---- finish ----
+
+  async function finishWalkthrough() {
     setError(null);
     if (photos.length === 0) {
-      setError("Add at least one photo before generating the report.");
+      setError("Add at least one photo before finishing the walkthrough.");
       return;
     }
-    const hasNotes = (note.raw_text?.trim() || note.transcript?.trim());
-    if (!hasNotes) {
-      setError("Add a voice note or typed notes so the report has substance.");
-      return;
-    }
-    setGenerating(true);
+    setFinishing(true);
+    // Flush any pending note edit so nothing is lost on navigation.
+    if (saveTimer.current) clearTimeout(saveTimer.current);
     try {
-      const res = await fetch(`/api/audits/${audit.id}/generate-copy`, {
-        method: "POST",
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || "Report generation failed.");
-      }
-      router.push(`/audits/${audit.id}/review`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Report generation failed.");
-      setGenerating(false);
+      await supabase
+        .from("audit_notes")
+        .update({
+          raw_text: note.raw_text,
+          transcript: note.transcript,
+          audio_url: note.audio_url,
+        })
+        .eq("id", initialNote.id);
+      await supabase
+        .from("audits")
+        .update({ finished_walkthrough_at: new Date().toISOString() })
+        .eq("id", audit.id);
+      router.push(`/audits/${audit.id}/prepare`);
+    } catch {
+      setError("Could not finish the walkthrough. Check your connection.");
+      setFinishing(false);
     }
   }
 
@@ -229,11 +259,9 @@ export default function AuditCapture({
       >
         ← {property.name}
       </Link>
-      <h1 className="mt-2 text-xl font-extrabold tracking-tight">
-        {formatAuditMonth(audit.audit_month)} Audit
-      </h1>
+      <h1 className="mt-2 text-xl font-extrabold tracking-tight">{title}</h1>
 
-      {/* What's left before the report can be generated */}
+      {/* Readiness at a glance */}
       <div className="mt-3 flex flex-wrap gap-1.5">
         <span className={readyChip(photos.length > 0)}>
           {photos.length > 0 ? <CheckIcon className="h-3.5 w-3.5" /> : null}
@@ -243,193 +271,220 @@ export default function AuditCapture({
         </span>
         <span className={readyChip(hasNotes)}>
           {hasNotes ? <CheckIcon className="h-3.5 w-3.5" /> : null}
-          {hasNotes ? "Notes added" : "Notes needed"}
+          {hasNotes ? "Notes added" : "Notes optional"}
         </span>
-        {photos.length > 0 && hasNotes && (
-          <span className="flex items-center gap-1.5 rounded-full bg-etch-bright/10 px-3 py-1.5 text-xs font-semibold text-etch-deep dark:text-etch-bright">
-            Ready to generate
+        {photos.length > 0 && categorized < photos.length && (
+          <span className="flex items-center gap-1.5 rounded-full bg-etch-soft px-3 py-1.5 text-xs font-semibold text-gray-500">
+            {photos.length - categorized} untagged
           </span>
         )}
       </div>
 
-      {/* Photos */}
-      <section className="mt-5">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-          Photos ({photos.length})
-        </h2>
+      <input
+        ref={cameraInput}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          handleFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={libraryInput}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          handleFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
+      {/* Photo grid — tap a tile to tag it */}
+      <section className="mt-5">
+        {photos.length === 0 ? (
           <button
             onClick={() => cameraInput.current?.click()}
-            className="flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl bg-etch-bright text-sm font-semibold text-white transition-transform active:scale-[0.97]"
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-etch-soft py-12 text-center text-gray-400"
           >
-            <CameraIcon className="h-7 w-7" /> Take Photo
+            <CameraIcon className="h-9 w-9" />
+            <span className="text-sm font-semibold">
+              Tap to start capturing the walk
+            </span>
           </button>
-          <button
-            onClick={() => libraryInput.current?.click()}
-            className="flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-etch-bright text-sm font-semibold text-etch-mid transition-transform active:scale-[0.97]"
-          >
-            <PhotoIcon className="h-7 w-7" /> Photo Library
-          </button>
-        </div>
-        <input
-          ref={cameraInput}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(e) => {
-            handleFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={libraryInput}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            handleFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {photos.map((photo, photoIndex) => (
+              <button
+                key={photo.id}
+                onClick={() => setEditingId(photo.id)}
+                className="relative aspect-square overflow-hidden rounded-xl border border-etch-soft"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo.thumbnail_url ?? photo.storage_url}
+                  alt={photo.caption ?? "Audit photo"}
+                  className="h-full w-full object-cover"
+                />
+                <span
+                  className={`absolute left-1.5 top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white/80 ${CATEGORY_DOT[photo.category]}`}
+                  aria-hidden
+                />
+                {photo.caption && (
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3 text-left text-[10px] font-medium text-white">
+                    {photo.caption}
+                  </span>
+                )}
+                {photoIndex === 0 && (
+                  <span className="absolute right-1.5 top-1.5 rounded bg-black/55 px-1 text-[9px] font-bold uppercase tracking-wide text-white">
+                    Cover
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
 
         {uploading > 0 && (
           <p className="mt-3 text-sm font-medium text-etch-mid">
             Uploading {uploading} photo{uploading > 1 ? "s" : ""}…
           </p>
         )}
-
-        <div className="mt-4 space-y-4">
-          {photos.map((photo, photoIndex) => (
-            <div
-              key={photo.id}
-              className="overflow-hidden rounded-2xl border border-etch-soft"
-            >
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.storage_url}
-                  alt={photo.caption ?? "Audit photo"}
-                  onClick={() => setLightbox(photoIndex)}
-                  className="aspect-[4/3] w-full cursor-zoom-in object-cover"
-                />
-                <div className="absolute right-2.5 top-2.5 flex gap-1.5">
-                  <button
-                    onClick={() => rotatePhoto(photo)}
-                    disabled={rotating === photo.id}
-                    aria-label="Rotate photo"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-transform active:scale-[0.9] disabled:opacity-60"
-                  >
-                    <RotateIcon
-                      className={`h-4 w-4 ${rotating === photo.id ? "animate-spin" : ""}`}
-                    />
-                  </button>
-                  <button
-                    onClick={() => deletePhoto(photo)}
-                    aria-label="Delete photo"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-transform active:scale-[0.9]"
-                  >
-                    <XIcon />
-                  </button>
-                </div>
-              </div>
-              <div className="p-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {CATEGORIES.map((c) => (
-                    <button
-                      key={c}
-                      onClick={() => setCategory(photo, c)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                        photo.category === c
-                          ? `${CATEGORY_CHIP[c]} text-white`
-                          : "bg-etch-soft text-gray-600"
-                      }`}
-                    >
-                      {PHOTO_CATEGORY_LABELS[c]}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
-                  placeholder="Caption (optional)"
-                  defaultValue={photo.caption ?? ""}
-                  onBlur={(e) => setCaption(photo, e.target.value.trim())}
-                  className="mt-2 w-full rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-        {photos.length > 0 && categorized < photos.length && (
-          <p className="mt-3 text-xs text-gray-400">
-            Tip: tag photos as Looks Good / Needs Improvement / Enhancement so
-            they land in the right report section.
-          </p>
-        )}
       </section>
 
-      {/* Notes */}
-      <section className="mt-8">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-          Notes
-        </h2>
+      {/* Notes — collapsed by default; the walk is about photos first */}
+      <section className="mt-6">
+        <button
+          onClick={() => setNotesOpen((o) => !o)}
+          className="flex w-full items-center justify-between rounded-xl border border-etch-soft px-4 py-3 text-left"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <EditIcon className="h-4 w-4 text-gray-400" />
+            Notes
+            {hasNotes && (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                added
+              </span>
+            )}
+          </span>
+          <ChevronDownIcon
+            className={`h-4 w-4 text-gray-400 transition-transform ${notesOpen ? "rotate-180" : ""}`}
+          />
+        </button>
 
-        <VoiceRecorder auditId={audit.id} onTranscript={handleTranscript} />
-
-        {note.transcript && (
-          <div className="mt-3 rounded-xl bg-etch-soft/60 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
-              Voice Transcript
-            </p>
+        {notesOpen && (
+          <div className="mt-3">
+            {note.transcript && (
+              <div className="mb-3 rounded-xl bg-etch-soft/60 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                  Voice Transcript
+                </p>
+                <AutoTextarea
+                  value={note.transcript}
+                  onChange={(e) => saveNotes({ transcript: e.target.value })}
+                  rows={4}
+                  className="mt-1 w-full bg-transparent text-sm outline-none"
+                />
+              </div>
+            )}
             <AutoTextarea
-              value={note.transcript}
-              onChange={(e) => saveNotes({ transcript: e.target.value })}
-              rows={5}
-              className="mt-1 w-full bg-transparent text-sm outline-none"
+              inputRef={notesRef}
+              placeholder="What looks good, what needs attention, enhancement ideas…"
+              value={note.raw_text ?? ""}
+              onChange={(e) => saveNotes({ raw_text: e.target.value })}
+              rows={4}
+              className="w-full rounded-xl border border-etch-soft p-3 text-base outline-none focus:border-etch-bright"
             />
           </div>
         )}
-
-        <AutoTextarea
-          placeholder="Type additional notes — what looks good, what needs attention, enhancement ideas…"
-          value={note.raw_text ?? ""}
-          onChange={(e) => saveNotes({ raw_text: e.target.value })}
-          rows={5}
-          className="mt-3 w-full rounded-xl border border-etch-soft p-3 text-base outline-none focus:border-etch-bright"
-        />
-      </section>
-
-      {/* Template — picked after the walk, once the PM knows what the
-          report needs to carry. */}
-      <section className="mt-8">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
-          Report Template
-        </h2>
-        <div className="relative mt-3">
-          <select
-            value={template}
-            onChange={(e) => selectTemplate(e.target.value as ReportTemplate)}
-            className="w-full appearance-none rounded-[5px] border border-etch-soft bg-surface px-4 py-3.5 pr-10 text-base font-semibold outline-none focus:border-etch-bright"
-          >
-            {REPORT_TEMPLATES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDownIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-        </div>
-        <p className="mt-1.5 text-xs text-gray-400">
-          {REPORT_TEMPLATES.find((t) => t.value === template)?.description}
-        </p>
       </section>
 
       {error && (
         <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {error}
         </p>
+      )}
+
+      {/* Per-photo editor sheet */}
+      {editing && (
+        <div className="fixed inset-0 z-40">
+          <button
+            aria-label="Close"
+            onClick={() => setEditingId(null)}
+            className="absolute inset-0 bg-black/40"
+          />
+          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-surface px-5 pb-2 pt-4 shadow-[0_-8px_30px_rgba(0,0,0,0.18)] safe-bottom">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-etch-soft" />
+            <div className="relative overflow-hidden rounded-2xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={editing.storage_url}
+                alt={editing.caption ?? "Audit photo"}
+                className="aspect-[4/3] w-full object-cover"
+              />
+              <div className="absolute right-2.5 top-2.5 flex gap-1.5">
+                <button
+                  onClick={() =>
+                    setLightbox(photos.findIndex((p) => p.id === editing.id))
+                  }
+                  aria-label="View full photo"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm active:scale-[0.9]"
+                >
+                  <EyeIcon className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => rotatePhoto(editing)}
+                  disabled={rotating === editing.id}
+                  aria-label="Rotate photo"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm active:scale-[0.9] disabled:opacity-60"
+                >
+                  <RotateIcon
+                    className={`h-4 w-4 ${rotating === editing.id ? "animate-spin" : ""}`}
+                  />
+                </button>
+                <button
+                  onClick={() => deletePhoto(editing)}
+                  aria-label="Delete photo"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm active:scale-[0.9]"
+                >
+                  <XIcon />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setCategory(editing, c)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                    editing.category === c
+                      ? `${CATEGORY_CHIP[c]} text-white`
+                      : "bg-etch-soft text-gray-600"
+                  }`}
+                >
+                  {PHOTO_CATEGORY_LABELS[c]}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              placeholder="Caption (optional)"
+              defaultValue={editing.caption ?? ""}
+              onBlur={(e) => setCaption(editing, e.target.value.trim())}
+              className="mt-3 w-full rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-base outline-none focus:border-etch-bright"
+            />
+            <button
+              onClick={() => setEditingId(null)}
+              className="mt-3 w-full rounded-full bg-etch-deep py-3 text-sm font-bold text-white active:scale-[0.98]"
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
 
       <PhotoLightbox
@@ -439,25 +494,78 @@ export default function AuditCapture({
         onNavigate={setLightbox}
       />
 
-      {/* Spacer keeps content clear of the fixed bar below. */}
-      <div className="h-28" aria-hidden />
-      {/* Fixed bottom bar: sticky doesn't pin reliably on iOS Safari, and
-          viewport-fit=cover + safe-bottom keeps it above the home indicator. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
-        <button
-          onClick={generateReport}
-          disabled={generating || uploading > 0}
-          className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2 rounded-full bg-etch-deep py-4 text-base font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
-        >
-          {generating ? (
-            "Writing your report…"
-          ) : (
-            <>
-              <SparkleIcon /> Generate Report
-            </>
-          )}
-        </button>
+      {/* Spacer keeps content clear of the fixed rail below. */}
+      <div className="h-36" aria-hidden />
+
+      {/* Sticky capture rail — the core of Walk Mode. Fixed (not sticky) so it
+          pins reliably on iOS Safari; safe-bottom clears the home indicator. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pb-1 pt-2 backdrop-blur safe-bottom">
+        <div className="mx-auto max-w-3xl">
+          <div className="grid grid-cols-4 gap-2">
+            <RailButton
+              label="Camera"
+              onClick={() => cameraInput.current?.click()}
+              primary
+            >
+              <CameraIcon className="h-6 w-6" />
+            </RailButton>
+            <RailButton
+              label="Upload"
+              onClick={() => libraryInput.current?.click()}
+            >
+              <PhotoIcon className="h-6 w-6" />
+            </RailButton>
+            <div className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold text-gray-500">
+              <VoiceRecorder
+                auditId={audit.id}
+                onTranscript={handleTranscript}
+                compact
+              />
+              <span>Voice</span>
+            </div>
+            <RailButton label="Note" onClick={openNotes}>
+              <EditIcon className="h-6 w-6" />
+            </RailButton>
+          </div>
+          <button
+            onClick={finishWalkthrough}
+            disabled={finishing || uploading > 0}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-etch-deep py-3.5 text-base font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
+          >
+            {finishing ? (
+              "Finishing…"
+            ) : (
+              <>
+                <CheckIcon className="h-5 w-5" /> Finish Walkthrough
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
+  );
+}
+
+function RailButton({
+  label,
+  onClick,
+  children,
+  primary = false,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  primary?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition-transform active:scale-[0.95] ${
+        primary ? "bg-etch-bright text-white" : "text-gray-500"
+      }`}
+    >
+      {children}
+      <span>{label}</span>
+    </button>
   );
 }

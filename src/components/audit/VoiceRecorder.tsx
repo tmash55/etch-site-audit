@@ -8,9 +8,11 @@ type RecState = "idle" | "recording" | "processing";
 export default function VoiceRecorder({
   auditId,
   onTranscript,
+  compact = false,
 }: {
   auditId: string;
   onTranscript: (transcript: string, audioUrl: string | null) => void;
+  compact?: boolean;
 }) {
   const [state, setState] = useState<RecState>("idle");
   const [seconds, setSeconds] = useState(0);
@@ -81,22 +83,35 @@ export default function VoiceRecorder({
   const BARS = [12, 22, 16, 30, 24, 36, 20, 32, 26, 38, 22, 34, 18, 28, 14, 24, 30, 18, 26, 14];
 
   return (
-    <div className="mt-3">
-      <button
-        onClick={start}
-        disabled={state !== "idle"}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-etch-bright py-3.5 text-sm font-semibold text-etch-mid transition-transform active:scale-[0.98] disabled:opacity-60"
-      >
-        {state === "processing" ? (
-          "Transcribing…"
-        ) : state === "recording" ? (
-          "Recording…"
-        ) : (
-          <>
-            <MicIcon /> Record Voice Note
-          </>
-        )}
-      </button>
+    <div className={compact ? "" : "mt-3"}>
+      {compact ? (
+        <button
+          onClick={start}
+          disabled={state !== "idle"}
+          aria-label="Record voice note"
+          className={`flex h-6 w-6 items-center justify-center transition-transform active:scale-[0.9] disabled:opacity-60 ${
+            state === "recording" ? "animate-pulse text-red-600" : ""
+          }`}
+        >
+          <MicIcon className="h-6 w-6" />
+        </button>
+      ) : (
+        <button
+          onClick={start}
+          disabled={state !== "idle"}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-etch-bright py-3.5 text-sm font-semibold text-etch-mid transition-transform active:scale-[0.98] disabled:opacity-60"
+        >
+          {state === "processing" ? (
+            "Transcribing…"
+          ) : state === "recording" ? (
+            "Recording…"
+          ) : (
+            <>
+              <MicIcon /> Record Voice Note
+            </>
+          )}
+        </button>
+      )}
 
       {state === "recording" && (
         <div className="fixed inset-0 z-40">

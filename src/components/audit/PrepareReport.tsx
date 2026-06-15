@@ -1,0 +1,280 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { formatAuditMonth } from "@/lib/dates";
+import {
+  PHOTO_CATEGORY_LABELS,
+  REPORT_TEMPLATES,
+  auditLabel,
+  type Audit,
+  type AuditNote,
+  type AuditPhoto,
+  type PhotoCategory,
+  type Property,
+  type ReportTemplate,
+} from "@/lib/types";
+import PhotoLightbox from "@/components/PhotoLightbox";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  SparkleIcon,
+  XIcon,
+} from "@/components/icons";
+
+const GROUP_ORDER: PhotoCategory[] = [
+  "looks_good",
+  "needs_improvement",
+  "upsell",
+  "other",
+];
+
+const CATEGORY_DOT: Record<PhotoCategory, string> = {
+  looks_good: "bg-emerald-500",
+  needs_improvement: "bg-amber-500",
+  upsell: "bg-etch-bright",
+  other: "bg-gray-300",
+};
+
+export default function PrepareReport({
+  audit,
+  property,
+  photos,
+  note,
+}: {
+  audit: Audit;
+  property: Property;
+  photos: AuditPhoto[];
+  note: AuditNote | null;
+}) {
+  const router = useRouter();
+  const supabase = createClient();
+  const [template, setTemplate] = useState<ReportTemplate>(
+    audit.template ?? "standard"
+  );
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<number | null>(null);
+
+  const title = auditLabel(audit, formatAuditMonth(audit.audit_month));
+  const hasNotes = Boolean(note?.raw_text?.trim() || note?.transcript?.trim());
+  const ready = photos.length > 0 && hasNotes;
+
+  const grouped = GROUP_ORDER.map((cat) => ({
+    category: cat,
+    photos: photos.filter((p) => p.category === cat),
+  })).filter((g) => g.photos.length > 0);
+
+  async function selectTemplate(value: ReportTemplate) {
+    setTemplate(value);
+    await supabase.from("audits").update({ template: value }).eq("id", audit.id);
+  }
+
+  async function generateReport() {
+    setError(null);
+    if (photos.length === 0) {
+      setError("Add at least one photo before generating the report.");
+      return;
+    }
+    if (!hasNotes) {
+      setError("Add a voice note or typed notes so the report has substance.");
+      return;
+    }
+    setGenerating(true);
+    try {
+      const res = await fetch(`/api/audits/${audit.id}/generate-copy`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Report generation failed.");
+      }
+      router.push(`/audits/${audit.id}/review`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Report generation failed.");
+      setGenerating(false);
+    }
+  }
+
+  return (
+    <div>
+      <Link
+        href={`/audits/${audit.id}`}
+        className="text-sm font-semibold text-etch-mid"
+      >
+        ← Back to Walk Mode
+      </Link>
+      <h1 className="mt-2 text-xl font-extrabold tracking-tight">
+        Prepare Report
+      </h1>
+      <p className="mt-1 text-sm text-gray-500">
+        {title} · {property.name}
+      </p>
+
+      {/* Readiness summary */}
+      <div className="mt-5 rounded-2xl border border-etch-soft p-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+          Readiness
+        </p>
+        <ul className="mt-3 space-y-2">
+          <ReadyRow
+            done={photos.length > 0}
+            label={
+              photos.length > 0
+                ? `${photos.length} photo${photos.length > 1 ? "s" : ""} captured`
+                : "No photos yet"
+            }
+          />
+          <ReadyRow
+            done={hasNotes}
+            label={hasNotes ? "Notes captured" : "No notes yet"}
+          />
+        </ul>
+        {!ready && (
+          <Link
+            href={`/audits/${audit.id}`}
+            className="mt-3 inline-block text-sm font-semibold text-etch-mid"
+          >
+            ← Go back and add what&apos;s missing
+          </Link>
+        )}
+      </div>
+
+      {/* Photos grouped by category */}
+      {grouped.length > 0 && (
+        <section className="mt-6 space-y-5">
+          {grouped.map((group) => (
+            <div key={group.category}>
+              <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${CATEGORY_DOT[group.category]}`}
+                  aria-hidden
+                />
+                {PHOTO_CATEGORY_LABELS[group.category]} ({group.photos.length})
+              </h2>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {group.photos.map((photo) => {
+                  const idx = photos.findIndex((p) => p.id === photo.id);
+                  return (
+                    <button
+                      key={photo.id}
+                      onClick={() => setLightbox(idx)}
+                      className="relative aspect-square overflow-hidden rounded-xl border border-etch-soft"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.thumbnail_url ?? photo.storage_url}
+                        alt={photo.caption ?? "Audit photo"}
+                        className="h-full w-full object-cover"
+                      />
+                      {photo.caption && (
+                        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3 text-left text-[10px] font-medium text-white">
+                          {photo.caption}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Notes & transcript */}
+      {hasNotes && (
+        <section className="mt-6">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+            Notes
+          </h2>
+          {note?.transcript && (
+            <div className="mt-2 rounded-xl bg-etch-soft/60 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                Voice Transcript
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm">
+                {note.transcript}
+              </p>
+            </div>
+          )}
+          {note?.raw_text?.trim() && (
+            <p className="mt-2 whitespace-pre-wrap rounded-xl border border-etch-soft p-3 text-sm">
+              {note.raw_text}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Template picker */}
+      <section className="mt-6">
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+          Report Template
+        </h2>
+        <div className="relative mt-3">
+          <select
+            value={template}
+            onChange={(e) => selectTemplate(e.target.value as ReportTemplate)}
+            className="w-full appearance-none rounded-[5px] border border-etch-soft bg-surface px-4 py-3.5 pr-10 text-base font-semibold outline-none focus:border-etch-bright"
+          >
+            {REPORT_TEMPLATES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+        </div>
+        <p className="mt-1.5 text-xs text-gray-400">
+          {REPORT_TEMPLATES.find((t) => t.value === template)?.description}
+        </p>
+      </section>
+
+      {error && (
+        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      <PhotoLightbox
+        photos={photos.map((p) => ({ url: p.storage_url, caption: p.caption }))}
+        index={lightbox}
+        onClose={() => setLightbox(null)}
+        onNavigate={setLightbox}
+      />
+
+      <div className="h-28" aria-hidden />
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
+        <button
+          onClick={generateReport}
+          disabled={generating || !ready}
+          className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2 rounded-full bg-etch-deep py-4 text-base font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
+        >
+          {generating ? (
+            "Writing your report…"
+          ) : (
+            <>
+              <SparkleIcon /> Generate Report
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ReadyRow({ done, label }: { done: boolean; label: string }) {
+  return (
+    <li className="flex items-center gap-2 text-sm">
+      <span
+        className={`flex h-5 w-5 items-center justify-center rounded-full ${
+          done ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"
+        }`}
+      >
+        {done ? <CheckIcon className="h-3.5 w-3.5" /> : <XIcon />}
+      </span>
+      <span className={done ? "" : "text-gray-500"}>{label}</span>
+    </li>
+  );
+}

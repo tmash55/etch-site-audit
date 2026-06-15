@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { formatAuditMonth } from "@/lib/dates";
+import { auditLabel } from "@/lib/types";
 import { reportFileName } from "@/lib/report/filename";
 import { syncReportToDrive } from "@/lib/drive";
 
@@ -45,10 +46,11 @@ export async function POST(
   }
 
   const now = new Date().toISOString();
-  const subject = `${audit.properties.name} — ${formatAuditMonth(audit.audit_month)} Site Audit`;
+  const auditTitle = auditLabel(audit, formatAuditMonth(audit.audit_month));
+  const subject = `${audit.properties.name} — ${auditTitle}`;
   const body =
     report.generated_copy_json?.email_body ??
-    `Hi ${audit.properties.owner_contact_name},\n\nYour ${formatAuditMonth(audit.audit_month)} site audit report is attached.\n\nBest,\nEtch Outdoor Living`;
+    `Hi ${audit.properties.owner_contact_name},\n\nYour ${auditTitle.toLowerCase()} report is attached.\n\nBest,\nEtch Outdoor Living`;
 
   const fileName = reportFileName({
     auditId,

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatAuditMonth } from "./dates";
+import { auditLabel, type AuditType } from "./types";
 
 export type ActivityType =
   | "audit"
@@ -7,7 +8,8 @@ export type ActivityType =
   | "note"
   | "report"
   | "email"
-  | "property";
+  | "property"
+  | "followup";
 
 export type ActivityEntry = {
   key: string;
@@ -29,16 +31,29 @@ export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   report: "Reports",
   email: "Emails",
   property: "Property",
+  followup: "Follow-ups",
 };
 
 type AuditRef = {
   audit_month: string;
+  audit_type?: AuditType;
+  title?: string | null;
   properties: { id: string; name: string } | null;
 } | null;
 
 const propId = (a: AuditRef) => a?.properties?.id ?? null;
 const propName = (a: AuditRef) => a?.properties?.name ?? null;
-const monthOf = (a: AuditRef) => (a ? formatAuditMonth(a.audit_month) : "");
+const monthOf = (a: AuditRef) =>
+  a
+    ? auditLabel(
+        {
+          audit_type: a.audit_type ?? "monthly",
+          title: a.title ?? null,
+          audit_month: a.audit_month,
+        },
+        formatAuditMonth(a.audit_month)
+      )
+    : "";
 
 /** Build the merged activity stream. Pass `propertyId` to scope it to one
  *  property; RLS already scopes everything to what the viewer may see. */
@@ -56,7 +71,7 @@ export async function fetchActivity(
     auditIds = (data ?? []).map((a: { id: string }) => a.id);
   }
 
-  const auditSel = "audits(audit_month, properties(id, name))";
+  const auditSel = "audits(audit_month, audit_type, title, properties(id, name))";
 
   let emailsQ = supabase
     .from("email_events")
@@ -70,8 +85,16 @@ export async function fetchActivity(
 
   let auditsQ = supabase
     .from("audits")
-    .select("id, audit_month, created_at, properties(id, name)");
+    .select(
+      "id, audit_month, audit_type, title, created_at, finished_walkthrough_at, properties(id, name)"
+    );
   if (propertyId) auditsQ = auditsQ.eq("property_id", propertyId);
+
+  let remindersQ = supabase
+    .from("property_reminders")
+    .select("id, note, done_at, properties(id, name)")
+    .not("done_at", "is", null);
+  if (propertyId) remindersQ = remindersQ.eq("property_id", propertyId);
 
   let photosQ = supabase
     .from("audit_photos")
@@ -90,7 +113,7 @@ export async function fetchActivity(
     ? propertiesQ.eq("id", propertyId)
     : propertiesQ.eq("active", true);
 
-  const [emails, reports, audits, photos, notes, properties] =
+  const [emails, reports, audits, photos, notes, properties, reminders] =
     await Promise.all([
       emailsQ.order("created_at", { ascending: false }).limit(100),
       reportsQ.order("created_at", { ascending: false }).limit(100),
@@ -98,6 +121,7 @@ export async function fetchActivity(
       photosQ.order("created_at", { ascending: false }).limit(300),
       notesQ.order("updated_at", { ascending: false }).limit(100),
       propertiesQ.limit(200),
+      remindersQ.order("done_at", { ascending: false }).limit(100),
     ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -134,18 +158,47 @@ export async function fetchActivity(
   }
 
   for (const a of (audits.data ?? []) as any[]) {
+    const isCustom = a.audit_type === "custom";
+    const label = isCustom && a.title ? a.title : formatAuditMonth(a.audit_month);
     entries.push({
       key: `audit-${a.id}`,
       type: "audit",
       at: a.created_at,
-      title: "Audit started",
-      detail: [a.properties?.name, formatAuditMonth(a.audit_month)]
-        .filter(Boolean)
-        .join(" · "),
+      title: isCustom ? "Custom audit started" : "Audit started",
+      detail: [a.properties?.name, label].filter(Boolean).join(" · "),
       recipient: null,
       pdfUrl: null,
       propertyId: a.properties?.id ?? null,
       propertyName: a.properties?.name ?? null,
+      failed: false,
+    });
+    if (a.finished_walkthrough_at) {
+      entries.push({
+        key: `walk-${a.id}`,
+        type: "audit",
+        at: a.finished_walkthrough_at,
+        title: "Walkthrough finished",
+        detail: [a.properties?.name, label].filter(Boolean).join(" · "),
+        recipient: null,
+        pdfUrl: null,
+        propertyId: a.properties?.id ?? null,
+        propertyName: a.properties?.name ?? null,
+        failed: false,
+      });
+    }
+  }
+
+  for (const r of (reminders.data ?? []) as any[]) {
+    entries.push({
+      key: `followup-${r.id}`,
+      type: "followup",
+      at: r.done_at,
+      title: "Follow-up completed",
+      detail: [r.properties?.name, r.note].filter(Boolean).join(" · "),
+      recipient: null,
+      pdfUrl: null,
+      propertyId: r.properties?.id ?? null,
+      propertyName: r.properties?.name ?? null,
       failed: false,
     });
   }

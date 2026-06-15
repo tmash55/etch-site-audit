@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateReportCopy } from "@/lib/ai/copy";
 import { formatAuditMonth } from "@/lib/dates";
-import type { ReportCopy } from "@/lib/types";
+import { auditLabel, type ReportCopy } from "@/lib/types";
 
 export const maxDuration = 120;
 
@@ -110,7 +110,7 @@ export async function POST(
     .insert({
       audit_id: auditId,
       version: (lastReport?.version ?? 0) + 1,
-      title: `${audit.properties.name} — ${formatAuditMonth(audit.audit_month)} Site Audit`,
+      title: `${audit.properties.name} — ${auditLabel(audit, formatAuditMonth(audit.audit_month))}`,
       generated_copy_json: copy,
     })
     .select("*")
