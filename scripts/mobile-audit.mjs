@@ -7,7 +7,8 @@ const BASE = process.argv[2] || "http://localhost:3000";
 const CHROME =
   process.env.CHROME_EXECUTABLE_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const AUDIT_ID = "9ffa717e-7f52-4017-85bd-980d83baed30";
+const AUDIT_ID =
+  process.env.AUDIT_ID || "9485b3cd-87a4-4a4e-8a41-1710aa95f7e8";
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 const page = await browser.newPage();
@@ -17,24 +18,47 @@ await page.setUserAgent(
 );
 page.setDefaultTimeout(60_000);
 
-// login first
+// login first — retry once if the post-submit navigation is slow, and fall
+// back to loading the dashboard directly if the session cookie already landed.
+const EMAIL = process.env.AUDIT_EMAIL || "marcus@etchoutdoor.com";
+const PASSWORD = process.env.AUDIT_PASSWORD || "EtchDemo2026!";
 await page.goto(`${BASE}/login`, { waitUntil: "networkidle2" });
-await page.type('input[type="email"]', "pm@etchoutdoor.com");
-await page.type('input[type="password"]', "EtchDemo2026!");
-await Promise.all([
-  page.waitForNavigation({ waitUntil: "networkidle2" }),
-  page.click('button[type="submit"]'),
-]);
+await page.type('input[type="email"]', EMAIL);
+await page.type('input[type="password"]', PASSWORD);
+try {
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30_000 }),
+    page.click('button[type="submit"]'),
+  ]);
+} catch {
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle2" });
+}
 
-const propertyHref = await page.$eval('a[href^="/properties/"]', (a) =>
-  a.getAttribute("href")
-);
+// Find a property link; retry a couple times in case the dashboard is slow.
+let propertyHref = null;
+for (let i = 0; i < 3 && !propertyHref; i++) {
+  propertyHref = await page
+    .$eval('a[href^="/properties/"]', (a) => a.getAttribute("href"))
+    .catch(() => null);
+  if (!propertyHref) {
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle2" });
+    await new Promise((r) => setTimeout(r, 600));
+  }
+}
+if (!propertyHref) {
+  console.error(
+    `No property link found for ${EMAIL}. Set AUDIT_EMAIL to an account with properties.`
+  );
+  await browser.close();
+  process.exit(1);
+}
 
 const screens = [
   ["login", "/login"],
   ["dashboard", "/"],
   ["property", propertyHref],
   ["capture", `/audits/${AUDIT_ID}`],
+  ["prepare", `/audits/${AUDIT_ID}/prepare`],
   ["review", `/audits/${AUDIT_ID}/review`],
   ["import", "/import"],
 ];
