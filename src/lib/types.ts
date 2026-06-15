@@ -52,6 +52,7 @@ export interface PropertyVisit {
   ended_at: string | null;
   notes: string | null;
   talked_to_owner: boolean;
+  cancelled: boolean;
 }
 
 export interface PropertyReminder {

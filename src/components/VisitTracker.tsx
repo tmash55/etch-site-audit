@@ -74,12 +74,16 @@ export default function VisitTracker({
     setBusy(false);
   }
 
-  async function saveVisitNotes() {
+  async function saveVisitNotes(cancelled = false) {
     if (!endedVisit) return;
     setBusy(true);
     await supabase
       .from("property_visits")
-      .update({ notes: notes.trim() || null, talked_to_owner: talked })
+      .update({
+        notes: notes.trim() || null,
+        talked_to_owner: cancelled ? false : talked,
+        cancelled,
+      })
       .eq("id", endedVisit.id);
     setEndedVisit(null);
     setNotes("");
@@ -136,11 +140,18 @@ export default function VisitTracker({
             Talked to the contact
           </label>
           <button
-            onClick={saveVisitNotes}
+            onClick={() => saveVisitNotes(false)}
             disabled={busy}
             className="mt-3 w-full rounded-full bg-etch-bright py-3 text-sm font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-50"
           >
             Save Visit
+          </button>
+          <button
+            onClick={() => saveVisitNotes(true)}
+            disabled={busy}
+            className="mt-2 w-full rounded-full border border-etch-soft py-2.5 text-sm font-semibold text-gray-500 transition-transform active:scale-[0.98] disabled:opacity-50"
+          >
+            Visit was cancelled
           </button>
         </div>
       ) : (
@@ -164,11 +175,17 @@ export default function VisitTracker({
                     {formatTime(v.started_at)}
                   </span>
                 </p>
-                <p className="shrink-0 text-sm font-semibold tabular-nums text-etch-mid">
-                  {v.ended_at ? `${minutesBetween(v.started_at, v.ended_at)} min` : "—"}
-                </p>
+                {v.cancelled ? (
+                  <span className="shrink-0 rounded-full bg-etch-soft px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                    Cancelled
+                  </span>
+                ) : (
+                  <p className="shrink-0 text-sm font-semibold tabular-nums text-etch-mid">
+                    {v.ended_at ? `${minutesBetween(v.started_at, v.ended_at)} min` : "—"}
+                  </p>
+                )}
               </div>
-              {v.talked_to_owner && (
+              {!v.cancelled && v.talked_to_owner && (
                 <p className="mt-0.5 flex items-center gap-1 text-xs font-bold text-etch-mid">
                   <CheckIcon className="h-3 w-3" /> Talked to contact
                 </p>

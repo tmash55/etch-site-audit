@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { compressImage } from "@/lib/images";
-import { PlusIcon, XIcon } from "@/components/icons";
+import { CameraIcon, PlusIcon, XIcon } from "@/components/icons";
 
 /** The property's cover photo, shown as a circular profile avatar. Tap to set
  *  or change it — upload a fresh image or pick from this property's audit
@@ -64,18 +64,24 @@ export default function PropertyAvatar({
       <button
         onClick={() => setSheetOpen(true)}
         aria-label={coverUrl ? "Change property photo" : "Add property photo"}
-        className="relative h-24 w-24 overflow-hidden rounded-full border border-etch-soft bg-etch-soft/60 transition-transform active:scale-[0.97]"
+        className="relative h-24 w-24 transition-transform active:scale-[0.97]"
       >
-        {coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={coverUrl} alt="" className="h-full w-full object-cover" />
-        ) : (
-          <span className="flex h-full w-full items-center justify-center text-3xl font-extrabold text-etch-mid">
-            {initial}
-          </span>
-        )}
-        <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface bg-etch-bright text-white shadow-sm">
-          <PlusIcon className="h-4 w-4" />
+        <span className="block h-24 w-24 overflow-hidden rounded-full border border-etch-soft bg-etch-soft/60">
+          {coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={coverUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center text-3xl font-extrabold text-etch-mid">
+              {initial}
+            </span>
+          )}
+        </span>
+        <span className="absolute bottom-0.5 right-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-etch-bright text-white shadow-md ring-4 ring-page">
+          {coverUrl ? (
+            <CameraIcon className="h-4 w-4" />
+          ) : (
+            <PlusIcon className="h-[18px] w-[18px]" />
+          )}
         </span>
       </button>
 
