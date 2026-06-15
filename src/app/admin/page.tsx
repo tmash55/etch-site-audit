@@ -31,9 +31,14 @@ export default async function AdminPage() {
     { data: properties },
     { data: audits },
     { data: trendAudits },
+    { data: monthAuditTiming },
+    { data: monthVisits },
     activity,
   ] = await Promise.all([
-    supabase.from("users").select("id, name, email, role").order("name"),
+    supabase
+      .from("users")
+      .select("id, name, email, role, active")
+      .order("name"),
     supabase
       .from("properties")
       .select("id, name, address_line_1, city, assigned_pm_user_id")
@@ -47,6 +52,17 @@ export default async function AdminPage() {
       .from("audits")
       .select("audit_month, status")
       .in("audit_month", trendMonths),
+    supabase
+      .from("audits")
+      .select("submitted_at, sent_at")
+      .eq("audit_month", month)
+      .not("sent_at", "is", null)
+      .not("submitted_at", "is", null),
+    supabase
+      .from("property_visits")
+      .select("user_id, started_at, ended_at")
+      .gte("started_at", month)
+      .not("ended_at", "is", null),
     fetchActivity(supabase),
   ]);
 
@@ -72,10 +88,44 @@ export default async function AdminPage() {
     bucket: bucketOf(p.id),
   }));
 
-  // PMs (and managers) who can hold property assignments.
+  // Active PMs (and managers) who can hold property assignments.
   const pms: AdminPm[] = (users ?? [])
-    .filter((u) => ["project_manager", "manager", "admin"].includes(u.role))
+    .filter(
+      (u) =>
+        u.active !== false &&
+        ["project_manager", "manager", "admin"].includes(u.role)
+    )
     .map((u) => ({ id: u.id, name: u.name || u.email }));
+
+  // Org metrics: avg turnaround (submit → send) and hours on site this month.
+  const turnarounds = (monthAuditTiming ?? [])
+    .map(
+      (a: { submitted_at: string; sent_at: string }) =>
+        (new Date(a.sent_at).getTime() - new Date(a.submitted_at).getTime()) /
+        86400000
+    )
+    .filter((d) => d >= 0);
+  const avgTurnaroundDays = turnarounds.length
+    ? turnarounds.reduce((s, d) => s + d, 0) / turnarounds.length
+    : null;
+
+  const minutesByPm: Record<string, number> = {};
+  let totalMinutes = 0;
+  for (const v of (monthVisits ?? []) as {
+    user_id: string;
+    started_at: string;
+    ended_at: string;
+  }[]) {
+    const mins = Math.max(
+      0,
+      Math.round(
+        (new Date(v.ended_at).getTime() - new Date(v.started_at).getTime()) /
+          60000
+      )
+    );
+    minutesByPm[v.user_id] = (minutesByPm[v.user_id] ?? 0) + mins;
+    totalMinutes += mins;
+  }
 
   const trend = trendMonths.map((m) => ({
     label: shortMonth(m),
@@ -94,6 +144,11 @@ export default async function AdminPage() {
       trend={trend}
       currentMonth={month}
       activity={activity.slice(0, 12)}
+      metrics={{
+        avgTurnaroundDays,
+        hoursOnSite: Math.round(totalMinutes / 6) / 10,
+      }}
+      minutesByPm={minutesByPm}
     />
   );
 }

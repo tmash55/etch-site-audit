@@ -46,8 +46,20 @@ export default async function AdminLayout({
           </div>
           <nav className="flex items-center gap-5">
             <Link
-              href="/"
+              href="/admin"
               className="text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid"
+            >
+              Overview
+            </Link>
+            <Link
+              href="/admin/pipeline"
+              className="text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid"
+            >
+              Pipeline
+            </Link>
+            <Link
+              href="/"
+              className="hidden text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors hover:text-etch-mid sm:inline"
             >
               My Audits
             </Link>

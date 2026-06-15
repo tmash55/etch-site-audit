@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import ActivityFeed from "@/components/ActivityFeed";
+import AddPmForm from "@/components/admin/AddPmForm";
 import type { ActivityEntry } from "@/lib/activity";
 
 type Bucket = "todo" | "open" | "sent";
@@ -41,6 +42,8 @@ export default function AdminDashboard({
   trend,
   currentMonth,
   activity,
+  metrics,
+  minutesByPm,
 }: {
   monthLabel: string;
   properties: Property[];
@@ -48,6 +51,8 @@ export default function AdminDashboard({
   trend: TrendPoint[];
   currentMonth: string;
   activity: ActivityEntry[];
+  metrics: { avgTurnaroundDays: number | null; hoursOnSite: number };
+  minutesByPm: Record<string, number>;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<Property[]>(properties);
@@ -55,6 +60,9 @@ export default function AdminDashboard({
   const [pmFilter, setPmFilter] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [reassigning, setReassigning] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkPm, setBulkPm] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const pmName = (id: string | null) =>
     pms.find((p) => p.id === id)?.name ?? "Unassigned";
@@ -107,6 +115,50 @@ export default function AdminDashboard({
     router.refresh();
   }
 
+  function toggleSel(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function bulkReassign() {
+    if (!bulkPm || selected.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    const ids = [...selected];
+    setRows((prev) =>
+      prev.map((p) => (selected.has(p.id) ? { ...p, pmId: bulkPm } : p))
+    );
+    await createClient()
+      .from("properties")
+      .update({ assigned_pm_user_id: bulkPm })
+      .in("id", ids);
+    setSelected(new Set());
+    setBulkPm("");
+    setBulkBusy(false);
+    router.refresh();
+  }
+
+  function exportCsv() {
+    const head = ["Property", "Address", "Status", "Assigned PM"];
+    const lines = filtered.map((p) =>
+      [p.name, p.address, BUCKET_LABEL[p.bucket], pmName(p.pmId)]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    const csv = [head.join(","), ...lines].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `etch-properties-${currentMonth}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  const hoursFor = (pmId: string) =>
+    Math.round((minutesByPm[pmId] ?? 0) / 6) / 10;
+
   const filterLabel = [
     bucketFilter ? BUCKET_LABEL[bucketFilter] : null,
     pmFilter ? pmName(pmFilter === "unassigned" ? null : pmFilter) : null,
@@ -151,6 +203,51 @@ export default function AdminDashboard({
         })}
       </div>
 
+      {/* Secondary metrics */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-etch-soft p-4">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+            Avg Turnaround
+          </p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">
+            {metrics.avgTurnaroundDays == null
+              ? "—"
+              : `${metrics.avgTurnaroundDays.toFixed(1)}d`}
+          </p>
+          <p className="mt-0.5 text-xs text-gray-500">visit → report sent</p>
+        </div>
+        <div className="rounded-2xl border border-etch-soft p-4">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+            Hours On Site
+          </p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">
+            {metrics.hoursOnSite}
+          </p>
+          <p className="mt-0.5 text-xs text-gray-500">logged this month</p>
+        </div>
+        <div className="rounded-2xl border border-etch-soft p-4">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+            Completion
+          </p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums text-etch-mid">
+            {kpis.total ? Math.round((kpis.sent / kpis.total) * 100) : 0}%
+          </p>
+          <p className="mt-0.5 text-xs text-gray-500">of properties sent</p>
+        </div>
+        <Link
+          href="/admin/pipeline"
+          className="rounded-2xl border border-etch-bright/40 bg-etch-bright/5 p-4 transition-colors hover:bg-etch-bright/10"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+            Upsell Pipeline
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-etch-deep dark:text-etch-bright">
+            View →
+          </p>
+          <p className="mt-0.5 text-xs text-gray-500">tracked opportunities</p>
+        </Link>
+      </div>
+
       <div className="grid gap-8 lg:grid-cols-2">
         {/* Month-over-month sent */}
         <section>
@@ -185,9 +282,12 @@ export default function AdminDashboard({
 
         {/* Per-PM breakdown — click a row to filter */}
         <section>
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
-            By Project Manager
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+              By Project Manager
+            </h2>
+            <AddPmForm />
+          </div>
           <table className="mt-3 w-full text-left text-sm">
             <thead>
               <tr className="border-b border-etch-soft text-[10px] uppercase tracking-wider text-gray-400">
@@ -195,6 +295,7 @@ export default function AdminDashboard({
                 <th className="py-2 text-right font-bold">To Do</th>
                 <th className="py-2 text-right font-bold">Open</th>
                 <th className="py-2 text-right font-bold">Sent</th>
+                <th className="hidden py-2 text-right font-bold sm:table-cell">Hrs</th>
                 <th className="py-2 pl-3 font-bold">Progress</th>
               </tr>
             </thead>
@@ -210,10 +311,25 @@ export default function AdminDashboard({
                       active ? "bg-etch-bright/5" : ""
                     }`}
                   >
-                    <td className="py-2.5 font-semibold">{pm.name}</td>
+                    <td className="py-2.5 font-semibold">
+                      {pm.id === "unassigned" ? (
+                        pm.name
+                      ) : (
+                        <Link
+                          href={`/admin/pm/${pm.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:text-etch-mid"
+                        >
+                          {pm.name}
+                        </Link>
+                      )}
+                    </td>
                     <td className="py-2.5 text-right tabular-nums text-gray-500">{pm.todo}</td>
                     <td className="py-2.5 text-right tabular-nums text-amber-600">{pm.open}</td>
                     <td className="py-2.5 text-right tabular-nums text-emerald-600">{pm.sent}</td>
+                    <td className="hidden py-2.5 text-right tabular-nums text-gray-500 sm:table-cell">
+                      {pm.id === "unassigned" ? "—" : hoursFor(pm.id)}
+                    </td>
                     <td className="py-2.5 pl-3">
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-16 overflow-hidden rounded-full bg-etch-soft">
@@ -252,18 +368,39 @@ export default function AdminDashboard({
               </button>
             )}
           </h2>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search properties…"
-            className="w-full max-w-xs rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
-          />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={exportCsv}
+              className="shrink-0 rounded-full border border-etch-soft px-4 py-2 text-xs font-bold text-gray-600 transition-transform active:scale-[0.96]"
+            >
+              Export CSV
+            </button>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search properties…"
+              className="w-full max-w-xs rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
+            />
+          </div>
         </div>
 
         <table className="mt-3 w-full text-left text-sm">
           <thead>
             <tr className="border-b border-etch-soft text-[10px] uppercase tracking-wider text-gray-400">
+              <th className="w-8 py-2">
+                <input
+                  type="checkbox"
+                  aria-label="Select all shown"
+                  className="h-4 w-4 accent-etch-bright"
+                  checked={filtered.length > 0 && filtered.every((p) => selected.has(p.id))}
+                  onChange={(e) =>
+                    setSelected(
+                      e.target.checked ? new Set(filtered.map((p) => p.id)) : new Set()
+                    )
+                  }
+                />
+              </th>
               <th className="py-2 font-bold">Property</th>
               <th className="hidden py-2 font-bold sm:table-cell">Address</th>
               <th className="py-2 font-bold">This Month</th>
@@ -273,6 +410,15 @@ export default function AdminDashboard({
           <tbody>
             {filtered.map((p) => (
               <tr key={p.id} className="border-b border-etch-soft hover:bg-etch-soft/40">
+                <td className="py-2.5">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${p.name}`}
+                    className="h-4 w-4 accent-etch-bright"
+                    checked={selected.has(p.id)}
+                    onChange={() => toggleSel(p.id)}
+                  />
+                </td>
                 <td className="py-2.5 pr-3 font-semibold">
                   <Link href={`/properties/${p.id}`} className="hover:text-etch-mid">
                     {p.name}
@@ -310,7 +456,7 @@ export default function AdminDashboard({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={4} className="py-10 text-center text-sm text-gray-400">
+                <td colSpan={5} className="py-10 text-center text-sm text-gray-400">
                   No properties match this filter.
                 </td>
               </tr>
@@ -318,6 +464,40 @@ export default function AdminDashboard({
           </tbody>
         </table>
       </section>
+
+      {/* Bulk reassignment bar */}
+      {selected.size > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-etch-soft bg-surface/95 px-4 py-3 backdrop-blur safe-bottom">
+          <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-3 px-0 lg:px-4">
+            <p className="text-sm font-bold">{selected.size} selected</p>
+            <select
+              value={bulkPm}
+              onChange={(e) => setBulkPm(e.target.value)}
+              className="rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
+            >
+              <option value="">Assign to…</option>
+              {pms.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {pm.name}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={bulkReassign}
+              disabled={!bulkPm || bulkBusy}
+              className="rounded-full bg-etch-bright px-5 py-2 text-sm font-bold text-white transition-transform active:scale-[0.96] disabled:opacity-40"
+            >
+              {bulkBusy ? "Assigning…" : `Reassign ${selected.size}`}
+            </button>
+            <button
+              onClick={() => setSelected(new Set())}
+              className="text-xs font-bold uppercase tracking-wider text-gray-400"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Combined activity across all managers */}
       <section>
