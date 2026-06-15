@@ -16,7 +16,11 @@ export default async function NewAuditPage() {
       .select("*")
       .eq("active", true)
       .order("name"),
-    supabase.from("audits").select("*").eq("audit_month", month),
+    supabase
+      .from("audits")
+      .select("*")
+      .eq("audit_month", month)
+      .eq("audit_type", "monthly"),
   ]);
 
   const auditByProperty: Record<string, Audit> = Object.fromEntries(

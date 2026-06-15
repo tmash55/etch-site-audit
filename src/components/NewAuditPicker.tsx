@@ -56,6 +56,7 @@ export default function NewAuditPicker({
 }) {
   const [geo, setGeo] = useState<GeoState>({ status: "locating" });
   const [query, setQuery] = useState("");
+  const [customFor, setCustomFor] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +130,7 @@ export default function NewAuditPicker({
       return (
         <form action={startAudit}>
           <input type="hidden" name="propertyId" value={p.id} />
+          <input type="hidden" name="auditType" value="monthly" />
           <button
             type="submit"
             className="shrink-0 rounded-full bg-etch-bright px-4 py-2 text-xs font-bold text-white transition-transform active:scale-[0.96]"
@@ -180,7 +182,7 @@ export default function NewAuditPicker({
           <p className="text-sm text-gray-500">
             {matched.address_line_1}, {matched.city}
           </p>
-          <div className="mt-3">
+          <div className="mt-3 space-y-2">
             {auditsByProperty[matched.id] ? (
               <Link
                 href={
@@ -191,19 +193,44 @@ export default function NewAuditPicker({
                 className="block w-full rounded-full bg-etch-bright py-3 text-center text-base font-bold text-white transition-transform active:scale-[0.98]"
               >
                 {auditsByProperty[matched.id].status === "draft"
-                  ? "Continue This Audit"
+                  ? "Continue This Month's Audit"
                   : "Open This Month's Audit"}
               </Link>
             ) : (
               <form action={startAudit}>
                 <input type="hidden" name="propertyId" value={matched.id} />
+                <input type="hidden" name="auditType" value="monthly" />
                 <button
                   type="submit"
                   className="w-full rounded-full bg-etch-bright py-3 text-base font-bold text-white transition-transform active:scale-[0.98]"
                 >
-                  Create Audit Here
+                  Start Monthly Audit
                 </button>
               </form>
+            )}
+
+            {customFor === matched.id ? (
+              <form action={startAudit} className="flex gap-2">
+                <input type="hidden" name="propertyId" value={matched.id} />
+                <input type="hidden" name="auditType" value="custom" />
+                <input
+                  name="title"
+                  required
+                  autoFocus
+                  placeholder="Custom audit title…"
+                  className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-sm outline-none focus:border-etch-bright"
+                />
+                <button type="submit" className="shrink-0 rounded-full bg-etch-deep px-5 py-2.5 text-sm font-bold text-white">
+                  Start
+                </button>
+              </form>
+            ) : (
+              <button
+                onClick={() => setCustomFor(matched.id)}
+                className="w-full text-center text-xs font-bold uppercase tracking-wider text-gray-400 transition-colors hover:text-etch-mid"
+              >
+                + Custom Audit Instead
+              </button>
             )}
           </div>
         </div>

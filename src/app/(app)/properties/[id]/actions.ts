@@ -10,20 +10,26 @@ export async function startAudit(formData: FormData) {
   const propertyId = String(formData.get("propertyId"));
   const rawTemplate = String(formData.get("template") ?? "standard");
   const template = TEMPLATES.includes(rawTemplate) ? rawTemplate : "standard";
+  const auditType = formData.get("auditType") === "custom" ? "custom" : "monthly";
+  const title = String(formData.get("title") ?? "").trim() || null;
+
   const { supabase, user } = await requireUser();
   if (!user) redirect("/login");
 
   const month = currentAuditMonth();
 
-  // Reuse an existing audit for this month if one was already started.
-  const { data: existing } = await supabase
-    .from("audits")
-    .select("id")
-    .eq("property_id", propertyId)
-    .eq("audit_month", month)
-    .maybeSingle();
-
-  if (existing) redirect(`/audits/${existing.id}`);
+  // Monthly audits are one-per-property-per-month: reuse an existing one.
+  // Custom audits always create a fresh row.
+  if (auditType === "monthly") {
+    const { data: existing } = await supabase
+      .from("audits")
+      .select("id")
+      .eq("property_id", propertyId)
+      .eq("audit_month", month)
+      .eq("audit_type", "monthly")
+      .maybeSingle();
+    if (existing) redirect(`/audits/${existing.id}`);
+  }
 
   const { data: audit, error } = await supabase
     .from("audits")
@@ -31,6 +37,8 @@ export async function startAudit(formData: FormData) {
       property_id: propertyId,
       pm_user_id: user.id,
       audit_month: month,
+      audit_type: auditType,
+      title: auditType === "custom" ? title : null,
       template,
       status: "draft",
     })

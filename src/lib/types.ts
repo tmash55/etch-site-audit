@@ -8,6 +8,7 @@ export type AuditStatus =
   | "archived";
 export type PhotoCategory = "looks_good" | "needs_improvement" | "upsell" | "other";
 export type ReportTemplate = "standard" | "quarterly" | "minimal";
+export type AuditType = "monthly" | "custom";
 
 export interface User {
   id: string;
@@ -72,12 +73,24 @@ export interface Audit {
   property_id: string;
   pm_user_id: string;
   audit_month: string;
+  audit_type: AuditType;
+  title: string | null;
   template: ReportTemplate;
   status: AuditStatus;
   started_at: string;
+  finished_walkthrough_at: string | null;
   submitted_at: string | null;
   approved_at: string | null;
   sent_at: string | null;
+}
+
+/** Display label for an audit: its custom title, else "<Month> Site Audit". */
+export function auditLabel(
+  audit: Pick<Audit, "audit_type" | "title" | "audit_month">,
+  monthLabel: string
+): string {
+  if (audit.audit_type === "custom" && audit.title) return audit.title;
+  return `${monthLabel} Site Audit`;
 }
 
 export interface AuditPhoto {
