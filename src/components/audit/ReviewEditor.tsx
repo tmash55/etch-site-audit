@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatAuditMonth } from "@/lib/dates";
 import {
   PHOTO_CATEGORY_LABELS,
+  auditLabel,
   type Audit,
   type AuditPhoto,
   type PhotoCategory,
@@ -56,6 +57,7 @@ export default function ReviewEditor({
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [sentPreview, setSentPreview] = useState<{
     to: string;
@@ -237,7 +239,7 @@ export default function ReviewEditor({
         Review Report — {property.name}
       </h1>
       <p className="text-sm text-gray-500">
-        {formatAuditMonth(audit.audit_month)} ·{" "}
+        {auditLabel(audit, formatAuditMonth(audit.audit_month))} ·{" "}
         <span className="capitalize">{audit.template ?? "standard"}</span>{" "}
         template · v{report.version}
       </p>
@@ -281,18 +283,23 @@ export default function ReviewEditor({
         </div>
       )}
 
-      {/* Summary */}
+      {/* ---- Read-first: the report as the owner will read it ---- */}
+
+      {/* Quick edit: summary + condition — the two fields PMs tweak most */}
       <section className="mt-6">
-        <label className={sectionLabel}>Executive Summary</label>
+        <div className="flex items-center justify-between">
+          <label className={sectionLabel}>Executive Summary</label>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-etch-mid">
+            Quick edit
+          </span>
+        </div>
         <AutoTextarea
           value={copy.executive_summary}
           onChange={(e) => patchCopy({ executive_summary: e.target.value })}
           rows={3}
           className={inputClass}
         />
-        <label className={`${sectionLabel} mt-3 block`}>
-          Overall Condition
-        </label>
+        <label className={`${sectionLabel} mt-3 block`}>Overall Condition</label>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {(["Excellent", "Good", "Fair", "Needs Attention"] as const).map(
             (c) => (
@@ -312,209 +319,65 @@ export default function ReviewEditor({
         </div>
       </section>
 
-      {/* Looks good */}
-      <section className="mt-6">
-        <label className={sectionLabel}>What Looks Good</label>
-        <input
-          value={copy.looks_good.heading}
-          onChange={(e) =>
-            patchCopy({ looks_good: { ...copy.looks_good, heading: e.target.value } })
-          }
-          className={inputClass}
+      {/* Read-only preview of the written sections */}
+      <section className="mt-6 space-y-5 rounded-2xl border border-etch-soft p-4">
+        <ReadSection
+          heading={copy.looks_good.heading || "What Looks Good"}
+          body={copy.looks_good.body}
         />
-        <AutoTextarea
-          value={copy.looks_good.body}
-          onChange={(e) =>
-            patchCopy({ looks_good: { ...copy.looks_good, body: e.target.value } })
-          }
-          rows={4}
-          className={inputClass}
+        <ReadSection
+          heading={copy.improvements.heading || "Opportunities for Improvement"}
+          body={copy.improvements.body}
+          items={copy.improvements.action_items}
         />
-      </section>
-
-      {/* Improvements */}
-      <section className="mt-6">
-        <label className={sectionLabel}>Opportunities for Improvement</label>
-        <input
-          value={copy.improvements.heading}
-          onChange={(e) =>
-            patchCopy({
-              improvements: { ...copy.improvements, heading: e.target.value },
-            })
-          }
-          className={inputClass}
-        />
-        <AutoTextarea
-          value={copy.improvements.body}
-          onChange={(e) =>
-            patchCopy({
-              improvements: { ...copy.improvements, body: e.target.value },
-            })
-          }
-          rows={4}
-          className={inputClass}
-        />
-        <label className={`${sectionLabel} mt-3 block`}>
-          Recommended Actions (one per line)
-        </label>
-        <AutoTextarea
-          value={copy.improvements.action_items.join("\n")}
-          onChange={(e) =>
-            patchCopy({
-              improvements: {
-                ...copy.improvements,
-                action_items: e.target.value
-                  .split("\n")
-                  .filter((l) => l.trim().length > 0),
-              },
-            })
-          }
-          rows={4}
-          className={inputClass}
-        />
-      </section>
-
-      {/* Enhancements */}
-      <section className="mt-6">
-        <label className={sectionLabel}>Enhancement Recommendations</label>
-        {copy.enhancements ? (
-          <>
-            <AutoTextarea
-              value={copy.enhancements.body}
-              onChange={(e) =>
-                patchCopy({
-                  enhancements: { ...copy.enhancements!, body: e.target.value },
-                })
-              }
-              rows={3}
-              className={inputClass}
-            />
-            {copy.enhancements.recommendations.map((r, i) => (
-              <div
-                key={i}
-                className="mt-2 rounded-[5px] border border-etch-soft p-3"
-              >
-                <input
-                  value={r.title}
-                  onChange={(e) => {
-                    const recs = [...copy.enhancements!.recommendations];
-                    recs[i] = { ...recs[i], title: e.target.value };
-                    patchCopy({
-                      enhancements: { ...copy.enhancements!, recommendations: recs },
-                    });
-                  }}
-                  className="w-full text-sm font-bold outline-none"
-                />
-                <AutoTextarea
-                  value={r.description}
-                  onChange={(e) => {
-                    const recs = [...copy.enhancements!.recommendations];
-                    recs[i] = { ...recs[i], description: e.target.value };
-                    patchCopy({
-                      enhancements: { ...copy.enhancements!, recommendations: recs },
-                    });
-                  }}
-                  rows={2}
-                  className="mt-1 w-full text-sm leading-relaxed outline-none"
-                />
-                <button
-                  onClick={() => {
-                    const recs = copy.enhancements!.recommendations.filter(
-                      (_, j) => j !== i
-                    );
-                    patchCopy({
-                      enhancements: recs.length
-                        ? { ...copy.enhancements!, recommendations: recs }
-                        : null,
-                    });
-                  }}
-                  className="mt-1 text-xs font-semibold text-red-500"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </>
-        ) : (
-          <p className="mt-1.5 text-sm text-gray-400">
-            No enhancement opportunities in this report.
-          </p>
+        {copy.enhancements && (
+          <ReadSection
+            heading="Enhancement Recommendations"
+            body={copy.enhancements.body}
+            items={copy.enhancements.recommendations.map(
+              (r) => `${r.title}: ${r.description}`
+            )}
+          />
         )}
       </section>
 
-      {/* Photos */}
+      {/* Photos — quick caption editing inline */}
       <section className="mt-6">
         <label className={sectionLabel}>
           Photos & Captions (first 2 per section appear in the report)
         </label>
-        <div className="mt-2 space-y-3">
+        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {photos.map((p, i) => (
             <div
               key={p.id}
-              className="flex gap-3 rounded-xl border border-etch-soft p-2.5"
+              className="overflow-hidden rounded-xl border border-etch-soft"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={p.storage_url}
+                src={p.thumbnail_url ?? p.storage_url}
                 alt=""
                 onClick={() => setLightbox(i)}
-                className="h-20 w-20 shrink-0 cursor-zoom-in rounded-lg object-cover"
+                className="aspect-square w-full cursor-zoom-in object-cover"
               />
-              <div className="min-w-0 flex-1">
-                <select
-                  value={p.category}
-                  onChange={(e) =>
-                    setPhotoCategory(p.id, e.target.value as PhotoCategory)
-                  }
-                  className="w-full rounded-[5px] border border-etch-soft px-2 py-1.5 text-xs font-semibold"
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {PHOTO_CATEGORY_LABELS[c]}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? ""}
-                  onChange={(e) => setPhotoCaption(p.id, e.target.value)}
-                  placeholder="Caption"
-                  className="mt-1.5 w-full rounded-[5px] border border-etch-soft px-2 py-1.5 text-xs"
-                />
-              </div>
-              <div className="flex shrink-0 flex-col justify-center gap-1">
-                <button
-                  onClick={() => movePhoto(i, -1)}
-                  className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
-                  aria-label="Move up"
-                >
-                  <ChevronUpIcon />
-                </button>
-                <button
-                  onClick={() => rotatePhoto(p)}
-                  disabled={rotating === p.id}
-                  className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92] disabled:opacity-50"
-                  aria-label="Rotate photo"
-                >
-                  <RotateIcon
-                    className={`h-4 w-4 ${rotating === p.id ? "animate-spin" : ""}`}
-                  />
-                </button>
-                <button
-                  onClick={() => movePhoto(i, 1)}
-                  className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
-                  aria-label="Move down"
-                >
-                  <ChevronDownIcon />
-                </button>
-              </div>
+              <input
+                value={copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? ""}
+                onChange={(e) => setPhotoCaption(p.id, e.target.value)}
+                placeholder="Caption"
+                className="w-full border-t border-etch-soft px-2 py-1.5 text-xs outline-none focus:bg-etch-soft/40"
+              />
             </div>
           ))}
         </div>
       </section>
 
-      {/* Email */}
+      {/* Email — quick edit */}
       <section className="mt-6">
-        <label className={sectionLabel}>Email to Primary Contact</label>
+        <div className="flex items-center justify-between">
+          <label className={sectionLabel}>Email to Primary Contact</label>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-etch-mid">
+            Quick edit
+          </span>
+        </div>
         <AutoTextarea
           value={copy.email_body}
           onChange={(e) => patchCopy({ email_body: e.target.value })}
@@ -525,6 +388,246 @@ export default function ReviewEditor({
           Sends to {property.owner_contact_name} ·{" "}
           {property.owner_contact_email}
         </p>
+      </section>
+
+      {/* ---- Advanced edit: full control over every section ---- */}
+      <section className="mt-6">
+        <button
+          onClick={() => setAdvancedOpen((o) => !o)}
+          className="flex w-full items-center justify-between rounded-xl border border-etch-soft px-4 py-3 text-left"
+        >
+          <span className="text-sm font-semibold">Advanced edit</span>
+          {advancedOpen ? (
+            <ChevronUpIcon className="h-4 w-4 text-gray-400" />
+          ) : (
+            <ChevronDownIcon className="h-4 w-4 text-gray-400" />
+          )}
+        </button>
+
+        {advancedOpen && (
+          <div className="mt-4 space-y-6">
+            {/* Looks good */}
+            <div>
+              <label className={sectionLabel}>What Looks Good</label>
+              <input
+                value={copy.looks_good.heading}
+                onChange={(e) =>
+                  patchCopy({
+                    looks_good: { ...copy.looks_good, heading: e.target.value },
+                  })
+                }
+                className={inputClass}
+              />
+              <AutoTextarea
+                value={copy.looks_good.body}
+                onChange={(e) =>
+                  patchCopy({
+                    looks_good: { ...copy.looks_good, body: e.target.value },
+                  })
+                }
+                rows={4}
+                className={inputClass}
+              />
+            </div>
+
+            {/* Improvements */}
+            <div>
+              <label className={sectionLabel}>
+                Opportunities for Improvement
+              </label>
+              <input
+                value={copy.improvements.heading}
+                onChange={(e) =>
+                  patchCopy({
+                    improvements: {
+                      ...copy.improvements,
+                      heading: e.target.value,
+                    },
+                  })
+                }
+                className={inputClass}
+              />
+              <AutoTextarea
+                value={copy.improvements.body}
+                onChange={(e) =>
+                  patchCopy({
+                    improvements: { ...copy.improvements, body: e.target.value },
+                  })
+                }
+                rows={4}
+                className={inputClass}
+              />
+              <label className={`${sectionLabel} mt-3 block`}>
+                Recommended Actions (one per line)
+              </label>
+              <AutoTextarea
+                value={copy.improvements.action_items.join("\n")}
+                onChange={(e) =>
+                  patchCopy({
+                    improvements: {
+                      ...copy.improvements,
+                      action_items: e.target.value
+                        .split("\n")
+                        .filter((l) => l.trim().length > 0),
+                    },
+                  })
+                }
+                rows={4}
+                className={inputClass}
+              />
+            </div>
+
+            {/* Enhancements */}
+            <div>
+              <label className={sectionLabel}>Enhancement Recommendations</label>
+              {copy.enhancements ? (
+                <>
+                  <AutoTextarea
+                    value={copy.enhancements.body}
+                    onChange={(e) =>
+                      patchCopy({
+                        enhancements: {
+                          ...copy.enhancements!,
+                          body: e.target.value,
+                        },
+                      })
+                    }
+                    rows={3}
+                    className={inputClass}
+                  />
+                  {copy.enhancements.recommendations.map((r, i) => (
+                    <div
+                      key={i}
+                      className="mt-2 rounded-[5px] border border-etch-soft p-3"
+                    >
+                      <input
+                        value={r.title}
+                        onChange={(e) => {
+                          const recs = [...copy.enhancements!.recommendations];
+                          recs[i] = { ...recs[i], title: e.target.value };
+                          patchCopy({
+                            enhancements: {
+                              ...copy.enhancements!,
+                              recommendations: recs,
+                            },
+                          });
+                        }}
+                        className="w-full text-sm font-bold outline-none"
+                      />
+                      <AutoTextarea
+                        value={r.description}
+                        onChange={(e) => {
+                          const recs = [...copy.enhancements!.recommendations];
+                          recs[i] = { ...recs[i], description: e.target.value };
+                          patchCopy({
+                            enhancements: {
+                              ...copy.enhancements!,
+                              recommendations: recs,
+                            },
+                          });
+                        }}
+                        rows={2}
+                        className="mt-1 w-full text-sm leading-relaxed outline-none"
+                      />
+                      <button
+                        onClick={() => {
+                          const recs = copy.enhancements!.recommendations.filter(
+                            (_, j) => j !== i
+                          );
+                          patchCopy({
+                            enhancements: recs.length
+                              ? { ...copy.enhancements!, recommendations: recs }
+                              : null,
+                          });
+                        }}
+                        className="mt-1 text-xs font-semibold text-red-500"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <p className="mt-1.5 text-sm text-gray-400">
+                  No enhancement opportunities in this report.
+                </p>
+              )}
+            </div>
+
+            {/* Photo management: order, category, rotate */}
+            <div>
+              <label className={sectionLabel}>Photo Order & Categories</label>
+              <div className="mt-2 space-y-3">
+                {photos.map((p, i) => (
+                  <div
+                    key={p.id}
+                    className="flex gap-3 rounded-xl border border-etch-soft p-2.5"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.thumbnail_url ?? p.storage_url}
+                      alt=""
+                      onClick={() => setLightbox(i)}
+                      className="h-20 w-20 shrink-0 cursor-zoom-in rounded-lg object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <select
+                        value={p.category}
+                        onChange={(e) =>
+                          setPhotoCategory(p.id, e.target.value as PhotoCategory)
+                        }
+                        className="w-full rounded-[5px] border border-etch-soft px-2 py-1.5 text-xs font-semibold"
+                      >
+                        {CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {PHOTO_CATEGORY_LABELS[c]}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={
+                          copy.photo_captions[p.id] ??
+                          p.ai_caption ??
+                          p.caption ??
+                          ""
+                        }
+                        onChange={(e) => setPhotoCaption(p.id, e.target.value)}
+                        placeholder="Caption"
+                        className="mt-1.5 w-full rounded-[5px] border border-etch-soft px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="flex shrink-0 flex-col justify-center gap-1">
+                      <button
+                        onClick={() => movePhoto(i, -1)}
+                        className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
+                        aria-label="Move up"
+                      >
+                        <ChevronUpIcon />
+                      </button>
+                      <button
+                        onClick={() => rotatePhoto(p)}
+                        disabled={rotating === p.id}
+                        className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92] disabled:opacity-50"
+                        aria-label="Rotate photo"
+                      >
+                        <RotateIcon
+                          className={`h-4 w-4 ${rotating === p.id ? "animate-spin" : ""}`}
+                        />
+                      </button>
+                      <button
+                        onClick={() => movePhoto(i, 1)}
+                        className="rounded border border-etch-soft px-2 py-1.5 text-gray-500 transition-transform active:scale-[0.92]"
+                        aria-label="Move down"
+                      >
+                        <ChevronDownIcon />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {error && (
@@ -650,6 +753,37 @@ export default function ReviewEditor({
             View email preview
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+function ReadSection({
+  heading,
+  body,
+  items,
+}: {
+  heading: string;
+  body: string;
+  items?: string[];
+}) {
+  return (
+    <div>
+      <h3 className="text-sm font-bold tracking-tight">{heading}</h3>
+      {body?.trim() && (
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+          {body}
+        </p>
+      )}
+      {items && items.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {items.map((it, i) => (
+            <li key={i} className="flex gap-2 text-sm text-gray-600 dark:text-gray-300">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-etch-bright" />
+              <span>{it}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
