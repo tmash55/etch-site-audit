@@ -28,15 +28,26 @@ export async function POST(
     return NextResponse.json({ error: "Audit not found" }, { status: 404 });
   }
 
-  const [{ data: photos }, { data: note }, { data: pm }] = await Promise.all([
-    supabase
-      .from("audit_photos")
-      .select("*")
-      .eq("audit_id", auditId)
-      .order("sort_order"),
-    supabase.from("audit_notes").select("*").eq("audit_id", auditId).maybeSingle(),
-    supabase.from("users").select("name").eq("id", user.id).single(),
-  ]);
+  const [{ data: photos }, { data: note }, { data: pm }, { data: findings }] =
+    await Promise.all([
+      supabase
+        .from("audit_photos")
+        .select("*")
+        .eq("audit_id", auditId)
+        .order("sort_order"),
+      supabase
+        .from("audit_notes")
+        .select("*")
+        .eq("audit_id", auditId)
+        .maybeSingle(),
+      supabase.from("users").select("name").eq("id", user.id).single(),
+      supabase
+        .from("audit_findings")
+        .select("*")
+        .eq("audit_id", auditId)
+        .order("sort_order")
+        .order("created_at"),
+    ]);
 
   if (!photos?.length) {
     return NextResponse.json(
@@ -57,8 +68,11 @@ export async function POST(
       property: audit.properties,
       note,
       photos,
+      findings: findings ?? [],
       pmName: pm?.name ?? "Your Project Manager",
       auditMonthLabel: formatAuditMonth(audit.audit_month),
+      auditTitle: audit.audit_type === "custom" ? audit.title ?? undefined : undefined,
+      template: audit.template ?? undefined,
     });
   } catch (e) {
     console.error("Copy generation failed", e);
@@ -127,6 +141,27 @@ export async function POST(
         property_id: audit.property_id,
         category: "enhancement",
         description: `${r.title}: ${r.description}`,
+      }))
+    );
+  }
+
+  // Opportunity findings become CRM recommendations directly. Clear the prior
+  // batch first so regenerating doesn't pile up duplicates.
+  const opportunityFindings = (findings ?? []).filter(
+    (f: { kind: string }) => f.kind === "opportunity"
+  );
+  await supabase
+    .from("recommendations")
+    .delete()
+    .eq("audit_id", auditId)
+    .eq("category", "finding");
+  if (opportunityFindings.length) {
+    await supabase.from("recommendations").insert(
+      opportunityFindings.map((f: { title: string; detail: string | null }) => ({
+        audit_id: auditId,
+        property_id: audit.property_id,
+        category: "finding",
+        description: f.detail ? `${f.title}: ${f.detail}` : f.title,
       }))
     );
   }

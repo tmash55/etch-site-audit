@@ -10,6 +10,7 @@ import {
   REPORT_TEMPLATES,
   auditLabel,
   type Audit,
+  type AuditFinding,
   type AuditNote,
   type AuditPhoto,
   type PhotoCategory,
@@ -17,6 +18,7 @@ import {
   type ReportTemplate,
 } from "@/lib/types";
 import PhotoLightbox from "@/components/PhotoLightbox";
+import FindingsEditor from "./FindingsEditor";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -43,11 +45,13 @@ export default function PrepareReport({
   property,
   photos,
   note,
+  findings,
 }: {
   audit: Audit;
   property: Property;
   photos: AuditPhoto[];
   note: AuditNote | null;
+  findings: AuditFinding[];
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -206,6 +210,12 @@ export default function PrepareReport({
           )}
         </section>
       )}
+
+      <FindingsEditor
+        auditId={audit.id}
+        photos={photos}
+        initialFindings={findings}
+      />
 
       {/* Template picker */}
       <section className="mt-6">

@@ -121,6 +121,24 @@ export interface AuditNote {
   upsell_opportunities: string | null;
 }
 
+export type FindingKind = "issue" | "opportunity";
+
+export const FINDING_KIND_LABELS: Record<FindingKind, string> = {
+  issue: "Issue",
+  opportunity: "Opportunity",
+};
+
+export interface AuditFinding {
+  id: string;
+  audit_id: string;
+  kind: FindingKind;
+  title: string;
+  detail: string | null;
+  sort_order: number;
+  created_at: string;
+  photo_ids?: string[];
+}
+
 export interface Report {
   id: string;
   audit_id: string;

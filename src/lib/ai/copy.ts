@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { AuditNote, AuditPhoto, Property } from "@/lib/types";
-import { PHOTO_CATEGORY_LABELS } from "@/lib/types";
+import type { AuditFinding, AuditNote, AuditPhoto, Property } from "@/lib/types";
+import { FINDING_KIND_LABELS, PHOTO_CATEGORY_LABELS } from "@/lib/types";
 
 const ReportCopySchema = z.object({
   executive_summary: z
@@ -74,20 +74,27 @@ Hard rules:
 - For enhancements, use next-step language such as "We can prepare an enhancement quote if you would like to move forward." Return null for enhancements only when there is truly nothing to suggest.
 - The email body should be warm and brief (3-5 sentences), reference the property by name, mention the attached report, and sign off as the project manager.
 - The bullet fields (highlight_bullets, observation_bullets, additional_opportunities) are terse fragments (3-7 words each), not sentences.
-- recommended_next_step is the single strongest sales opportunity, framed around immediate visual impact and value to the property.`;
+- recommended_next_step is the single strongest sales opportunity, framed around immediate visual impact and value to the property.
+- When the PM has logged structured findings, treat them as the backbone of the report: issues belong in the improvements section and opportunities in enhancements. Reference findings faithfully and never add details beyond what each finding states.`;
 
 export async function generateReportCopy({
   property,
   note,
   photos,
+  findings = [],
   pmName,
   auditMonthLabel,
+  auditTitle,
+  template,
 }: {
   property: Property;
   note: AuditNote;
   photos: AuditPhoto[];
+  findings?: AuditFinding[];
   pmName: string;
   auditMonthLabel: string;
+  auditTitle?: string;
+  template?: string;
 }): Promise<GeneratedCopy> {
   const client = new Anthropic();
 
@@ -95,6 +102,17 @@ export async function generateReportCopy({
     note.transcript ? `Voice note transcript:\n${note.transcript}` : null,
     note.raw_text ? `Typed notes:\n${note.raw_text}` : null,
   ].filter(Boolean);
+
+  const findingsText = findings.length
+    ? `\nStructured findings the PM logged this visit (ground the report in these — do not invent details beyond them):\n${findings
+        .map(
+          (f) =>
+            `- [${FINDING_KIND_LABELS[f.kind]}] ${f.title}${
+              f.detail ? `: ${f.detail}` : ""
+            }`
+        )
+        .join("\n")}`
+    : "";
 
   const content: Anthropic.ContentBlockParam[] = [
     {
@@ -104,6 +122,9 @@ Address: ${property.address_line_1}, ${property.city}, ${property.state}
 Owner contact: ${property.owner_contact_name}
 Project manager: ${pmName}
 Audit month: ${auditMonthLabel}
+Audit type: ${auditTitle ? `Custom — "${auditTitle}"` : "Monthly site audit"}${
+  template ? `\nReport template: ${template}` : ""
+}
 ${
   property.owner_interests
     ? `\nWhat this contact cares about (use to tailor tone and enhancement recommendations, never quote directly): ${property.owner_interests}`
@@ -115,6 +136,7 @@ ${
 }
 
 ${notesParts.join("\n\n")}
+${findingsText}
 
 The PM took ${photos.length} photos, listed below with their IDs and categories. Write a caption for every photo.`,
     },
