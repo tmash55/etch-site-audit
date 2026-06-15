@@ -13,9 +13,12 @@ type Property = {
   id: string;
   name: string;
   address: string;
+  city: string;
   pmId: string | null;
   bucket: Bucket;
+  coverUrl: string | null;
 };
+type SortKey = "name" | "status" | "pm";
 type Pm = { id: string; name: string };
 type TrendPoint = { label: string; month: string; count: number };
 
@@ -59,6 +62,7 @@ export default function AdminDashboard({
   const [bucketFilter, setBucketFilter] = useState<Bucket | null>(null);
   const [pmFilter, setPmFilter] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("name");
   const [reassigning, setReassigning] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkPm, setBulkPm] = useState("");
@@ -93,14 +97,22 @@ export default function AdminDashboard({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((p) => {
+    const out = rows.filter((p) => {
       if (bucketFilter && p.bucket !== bucketFilter) return false;
       if (pmFilter && (p.pmId ?? "unassigned") !== pmFilter) return false;
       if (q && !p.name.toLowerCase().includes(q) && !p.address.toLowerCase().includes(q))
         return false;
       return true;
     });
-  }, [rows, bucketFilter, pmFilter, query]);
+    const order: Record<Bucket, number> = { todo: 0, open: 1, sent: 2 };
+    out.sort((a, b) => {
+      if (sortKey === "status") return order[a.bucket] - order[b.bucket] || a.name.localeCompare(b.name);
+      if (sortKey === "pm") return pmName(a.pmId).localeCompare(pmName(b.pmId)) || a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name);
+    });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, bucketFilter, pmFilter, query, sortKey]);
 
   async function reassign(propertyId: string, pmId: string) {
     setReassigning(propertyId);
@@ -158,13 +170,6 @@ export default function AdminDashboard({
 
   const hoursFor = (pmId: string) =>
     Math.round((minutesByPm[pmId] ?? 0) / 6) / 10;
-
-  const filterLabel = [
-    bucketFilter ? BUCKET_LABEL[bucketFilter] : null,
-    pmFilter ? pmName(pmFilter === "unassigned" ? null : pmFilter) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const kpiCards: { key: Bucket | "total"; label: string; value: number; tint: string }[] = [
     { key: "total", label: "Properties", value: kpis.total, tint: "text-etch-deep dark:text-etch-bright" },
@@ -353,116 +358,200 @@ export default function AdminDashboard({
 
       {/* Property management + reassignment (the drill-down target) */}
       <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">
             Properties
-            {filterLabel && (
+          </h2>
+          <p className="text-sm font-semibold tabular-nums text-gray-400">
+            {filtered.length}
+            {filtered.length !== rows.length && (
+              <span className="text-gray-300"> / {rows.length}</span>
+            )}
+          </p>
+        </div>
+
+        {/* Filter toolbar */}
+        <div className="rounded-2xl border border-etch-soft p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Status segmented pills */}
+            <div className="flex items-center gap-1 rounded-full bg-etch-soft p-1">
+              {([null, "todo", "open", "sent"] as const).map((b) => {
+                const active = bucketFilter === b;
+                const label =
+                  b === null ? "All" : BUCKET_LABEL[b];
+                const count =
+                  b === null ? rows.length : kpis[b];
+                return (
+                  <button
+                    key={b ?? "all"}
+                    onClick={() => setBucketFilter(b)}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                      active ? "bg-surface text-etch-ink shadow-sm" : "text-gray-500"
+                    }`}
+                  >
+                    {b && <span className={`h-1.5 w-1.5 rounded-full ${BUCKET_DOT[b]}`} />}
+                    {label}
+                    <span className="tabular-nums text-gray-400">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <select
+              value={pmFilter ?? ""}
+              onChange={(e) => setPmFilter(e.target.value || null)}
+              className="rounded-full border border-etch-soft bg-surface px-3.5 py-2 text-xs font-semibold outline-none focus:border-etch-bright"
+            >
+              <option value="">All managers</option>
+              {pms.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {pm.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as SortKey)}
+              className="rounded-full border border-etch-soft bg-surface px-3.5 py-2 text-xs font-semibold outline-none focus:border-etch-bright"
+            >
+              <option value="name">Sort: Name</option>
+              <option value="status">Sort: Status</option>
+              <option value="pm">Sort: Manager</option>
+            </select>
+
+            <div className="relative min-w-[180px] flex-1">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search name or address…"
+                className="w-full rounded-full border border-etch-soft bg-surface px-4 py-2 text-sm outline-none focus:border-etch-bright"
+              />
+            </div>
+
+            <button
+              onClick={exportCsv}
+              className="shrink-0 rounded-full border border-etch-soft px-4 py-2 text-xs font-bold text-gray-600 transition-transform active:scale-[0.96] hover:border-etch-bright hover:text-etch-mid"
+            >
+              Export CSV
+            </button>
+
+            {(bucketFilter || pmFilter || query) && (
               <button
                 onClick={() => {
                   setBucketFilter(null);
                   setPmFilter(null);
+                  setQuery("");
                 }}
-                className="rounded-full bg-etch-bright/10 px-2.5 py-1 text-[10px] font-bold normal-case tracking-normal text-etch-mid"
+                className="shrink-0 text-xs font-bold uppercase tracking-wider text-etch-mid"
               >
-                {filterLabel} · clear ✕
+                Clear
               </button>
             )}
-          </h2>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={exportCsv}
-              className="shrink-0 rounded-full border border-etch-soft px-4 py-2 text-xs font-bold text-gray-600 transition-transform active:scale-[0.96]"
-            >
-              Export CSV
-            </button>
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search properties…"
-              className="w-full max-w-xs rounded-[5px] border border-etch-soft bg-surface px-3 py-2 text-sm outline-none focus:border-etch-bright"
-            />
           </div>
         </div>
 
-        <table className="mt-3 w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-etch-soft text-[10px] uppercase tracking-wider text-gray-400">
-              <th className="w-8 py-2">
-                <input
-                  type="checkbox"
-                  aria-label="Select all shown"
-                  className="h-4 w-4 accent-etch-bright"
-                  checked={filtered.length > 0 && filtered.every((p) => selected.has(p.id))}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked ? new Set(filtered.map((p) => p.id)) : new Set()
-                    )
-                  }
-                />
-              </th>
-              <th className="py-2 font-bold">Property</th>
-              <th className="hidden py-2 font-bold sm:table-cell">Address</th>
-              <th className="py-2 font-bold">This Month</th>
-              <th className="py-2 font-bold">Assigned PM</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((p) => (
-              <tr key={p.id} className="border-b border-etch-soft hover:bg-etch-soft/40">
-                <td className="py-2.5">
+        <div className="mt-3 overflow-hidden rounded-2xl border border-etch-soft">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-etch-soft bg-etch-soft/40 text-[10px] uppercase tracking-wider text-gray-400">
+                <th className="w-10 py-2.5 pl-4">
                   <input
                     type="checkbox"
-                    aria-label={`Select ${p.name}`}
-                    className="h-4 w-4 accent-etch-bright"
-                    checked={selected.has(p.id)}
-                    onChange={() => toggleSel(p.id)}
+                    aria-label="Select all shown"
+                    className="h-4 w-4 accent-etch-bright align-middle"
+                    checked={filtered.length > 0 && filtered.every((p) => selected.has(p.id))}
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked ? new Set(filtered.map((p) => p.id)) : new Set()
+                      )
+                    }
                   />
-                </td>
-                <td className="py-2.5 pr-3 font-semibold">
-                  <Link href={`/properties/${p.id}`} className="hover:text-etch-mid">
-                    {p.name}
-                  </Link>
-                </td>
-                <td className="hidden py-2.5 pr-3 text-gray-500 sm:table-cell">
-                  {p.address}
-                </td>
-                <td className="py-2.5 pr-3">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${BUCKET_BADGE[p.bucket]}`}
-                  >
-                    <span className={`h-1.5 w-1.5 rounded-full ${BUCKET_DOT[p.bucket]}`} />
-                    {BUCKET_LABEL[p.bucket]}
-                  </span>
-                </td>
-                <td className="py-2.5">
-                  <select
-                    value={p.pmId ?? ""}
-                    disabled={reassigning === p.id}
-                    onChange={(e) => reassign(p.id, e.target.value)}
-                    className="max-w-[180px] rounded-[5px] border border-etch-soft bg-surface px-2 py-1.5 text-sm outline-none focus:border-etch-bright disabled:opacity-50"
-                  >
-                    <option value="" disabled>
-                      Unassigned
-                    </option>
-                    {pms.map((pm) => (
-                      <option key={pm.id} value={pm.id}>
-                        {pm.name}
+                </th>
+                <th className="py-2.5 font-bold">Property</th>
+                <th className="hidden py-2.5 font-bold lg:table-cell">Address</th>
+                <th className="py-2.5 font-bold">Status</th>
+                <th className="py-2.5 pr-4 font-bold">Manager</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((p) => (
+                <tr
+                  key={p.id}
+                  className={`border-b border-etch-soft transition-colors last:border-0 ${
+                    selected.has(p.id) ? "bg-etch-bright/5" : "hover:bg-etch-soft/40"
+                  }`}
+                >
+                  <td className="py-2.5 pl-4">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${p.name}`}
+                      className="h-4 w-4 accent-etch-bright align-middle"
+                      checked={selected.has(p.id)}
+                      onChange={() => toggleSel(p.id)}
+                    />
+                  </td>
+                  <td className="py-2 pr-3">
+                    <Link href={`/properties/${p.id}`} className="group flex items-center gap-2.5">
+                      {p.coverUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.coverUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
+                      ) : (
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-etch-bright/15 text-xs font-extrabold text-etch-mid">
+                          {p.name.replace(/^TEST · /, "").charAt(0)}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold group-hover:text-etch-mid">
+                          {p.name}
+                        </span>
+                        <span className="block truncate text-xs text-gray-400 lg:hidden">
+                          {p.city}
+                        </span>
+                      </span>
+                    </Link>
+                  </td>
+                  <td className="hidden py-2 pr-3 text-gray-500 lg:table-cell">
+                    {p.address}
+                  </td>
+                  <td className="py-2 pr-3">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${BUCKET_BADGE[p.bucket]}`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${BUCKET_DOT[p.bucket]}`} />
+                      {BUCKET_LABEL[p.bucket]}
+                    </span>
+                  </td>
+                  <td className="py-2 pr-4">
+                    <select
+                      value={p.pmId ?? ""}
+                      disabled={reassigning === p.id}
+                      onChange={(e) => reassign(p.id, e.target.value)}
+                      className="max-w-[170px] rounded-[5px] border border-etch-soft bg-surface px-2 py-1.5 text-sm outline-none focus:border-etch-bright disabled:opacity-50"
+                    >
+                      <option value="" disabled>
+                        Unassigned
                       </option>
-                    ))}
-                  </select>
-                </td>
-              </tr>
-            ))}
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={5} className="py-10 text-center text-sm text-gray-400">
-                  No properties match this filter.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+                      {pms.map((pm) => (
+                        <option key={pm.id} value={pm.id}>
+                          {pm.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-sm text-gray-400">
+                    No properties match these filters.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* Bulk reassignment bar */}

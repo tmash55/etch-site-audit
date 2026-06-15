@@ -14,8 +14,10 @@ export type AdminProperty = {
   id: string;
   name: string;
   address: string;
+  city: string;
   pmId: string | null;
   bucket: "todo" | "open" | "sent";
+  coverUrl: string | null;
 };
 export type AdminPm = { id: string; name: string };
 
@@ -41,7 +43,7 @@ export default async function AdminPage() {
       .order("name"),
     supabase
       .from("properties")
-      .select("id, name, address_line_1, city, assigned_pm_user_id")
+      .select("id, name, address_line_1, city, assigned_pm_user_id, cover_photo_url")
       .eq("active", true)
       .order("name"),
     supabase
@@ -84,8 +86,10 @@ export default async function AdminPage() {
     id: p.id,
     name: p.name,
     address: `${p.address_line_1}, ${p.city}`,
+    city: p.city,
     pmId: p.assigned_pm_user_id,
     bucket: bucketOf(p.id),
+    coverUrl: p.cover_photo_url ?? null,
   }));
 
   // Active PMs (and managers) who can hold property assignments.
