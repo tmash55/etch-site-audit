@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Audit, Property } from "@/lib/types";
-import { CheckIcon, PhotoIcon } from "@/components/icons";
+import { CheckIcon, PhotoIcon, SearchIcon, XIcon } from "@/components/icons";
 
 type StatusGroup = "in_progress" | "ready" | "todo" | "sent";
 
@@ -81,6 +81,7 @@ export default function PropertyList({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<StatusGroup | null>(null);
 
@@ -312,61 +313,84 @@ export default function PropertyList({
 
   return (
     <div>
-      <div className="mb-3 flex items-center gap-2">
-        <input
-          type="search"
-          placeholder="Search properties…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 flex-1 rounded-[5px] border border-etch-soft bg-etch-soft/60 px-4 py-3 text-base outline-none focus:border-etch-bright focus:bg-surface"
-        />
-        <button
-          onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-          className={`shrink-0 rounded-full px-4 py-2.5 text-sm font-bold transition-transform active:scale-[0.96] ${
-            selectMode
-              ? "bg-etch-deep text-white"
-              : "border border-etch-soft text-etch-mid"
-          }`}
-        >
-          {selectMode ? "Done" : "Select"}
-        </button>
-      </div>
-
-      {/* Status filter pills (Linear-style) */}
-      <div className="-mx-4 mb-2 overflow-x-auto px-4">
-        <div className="flex w-max gap-1.5">
+      {/* Toolbar: search collapses to an icon; status pills share the row */}
+      {searchOpen ? (
+        <div className="mb-3 flex items-center gap-2 rounded-full border-2 border-etch-bright bg-surface pl-4 pr-2">
+          <SearchIcon className="h-4 w-4 shrink-0 text-etch-mid" />
+          <input
+            autoFocus
+            type="search"
+            placeholder="Search properties…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none"
+          />
           <button
-            onClick={() => setActiveGroup(null)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-transform active:scale-[0.95] ${
-              activeGroup === null
-                ? "bg-etch-deep text-white"
-                : "bg-etch-soft text-gray-600"
-            }`}
+            onClick={() => {
+              setQuery("");
+              setSearchOpen(false);
+            }}
+            aria-label="Close search"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-transform active:scale-[0.9]"
           >
-            All {properties.length}
+            <XIcon />
           </button>
-          {GROUP_ORDER.map((g) =>
-            groupCounts[g] === 0 ? null : (
+        </div>
+      ) : (
+        <div className="mb-3 flex items-center gap-2">
+          <button
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search properties"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-etch-soft text-etch-mid transition-transform active:scale-[0.95]"
+          >
+            <SearchIcon className="h-5 w-5" />
+          </button>
+          <div className="no-scrollbar -my-1 min-w-0 flex-1 overflow-x-auto py-1">
+            <div className="flex w-max gap-1.5">
               <button
-                key={g}
-                onClick={() => setActiveGroup(activeGroup === g ? null : g)}
-                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-transform active:scale-[0.95] ${
-                  activeGroup === g
+                onClick={() => setActiveGroup(null)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-transform active:scale-[0.95] ${
+                  activeGroup === null
                     ? "bg-etch-deep text-white"
                     : "bg-etch-soft text-gray-600"
                 }`}
               >
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${GROUP_DOT[g]} ${
-                    activeGroup === g && g === "todo" ? "border-white/60" : ""
-                  }`}
-                />
-                {GROUP_LABELS[g]} {groupCounts[g]}
+                All {properties.length}
               </button>
-            )
-          )}
+              {GROUP_ORDER.map((g) =>
+                groupCounts[g] === 0 ? null : (
+                  <button
+                    key={g}
+                    onClick={() => setActiveGroup(activeGroup === g ? null : g)}
+                    className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-transform active:scale-[0.95] ${
+                      activeGroup === g
+                        ? "bg-etch-deep text-white"
+                        : "bg-etch-soft text-gray-600"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${GROUP_DOT[g]} ${
+                        activeGroup === g && g === "todo" ? "border-white/60" : ""
+                      }`}
+                    />
+                    {GROUP_LABELS[g]} {groupCounts[g]}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+          <button
+            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold transition-transform active:scale-[0.96] ${
+              selectMode
+                ? "bg-etch-deep text-white"
+                : "border border-etch-soft text-etch-mid"
+            }`}
+          >
+            {selectMode ? "Done" : "Select"}
+          </button>
         </div>
-      </div>
+      )}
 
       {allTags.length > 0 && (
         <div className="-mx-4 mb-3 overflow-x-auto px-4">
