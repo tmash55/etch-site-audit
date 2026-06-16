@@ -26,6 +26,7 @@ import {
 } from "@/components/icons";
 import AutoTextarea from "@/components/AutoTextarea";
 import PhotoLightbox from "@/components/PhotoLightbox";
+import ResetAuditButton from "./ResetAuditButton";
 import { rotateAuditPhoto } from "@/lib/photos";
 
 const CATEGORIES: PhotoCategory[] = [
@@ -229,12 +230,21 @@ export default function ReviewEditor({
 
   return (
     <div>
-      <Link
-        href={`/audits/${audit.id}`}
-        className="text-sm font-semibold text-etch-mid"
-      >
-        ← Back to audit
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href={`/audits/${audit.id}`}
+          className="text-sm font-semibold text-etch-mid"
+        >
+          ← Back to audit
+        </Link>
+        {!isSent && (
+          <ResetAuditButton
+            auditId={audit.id}
+            redirectTo={`/audits/${audit.id}`}
+            label="Reset"
+          />
+        )}
+      </div>
       <h1 className="mt-2 text-xl font-extrabold tracking-tight">
         Review Report — {property.name}
       </h1>

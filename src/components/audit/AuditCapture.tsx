@@ -17,6 +17,7 @@ import {
   type Property,
 } from "@/lib/types";
 import VoiceRecorder from "./VoiceRecorder";
+import ResetAuditButton from "./ResetAuditButton";
 import AutoTextarea from "@/components/AutoTextarea";
 import PhotoLightbox from "@/components/PhotoLightbox";
 import {
@@ -253,12 +254,15 @@ export default function AuditCapture({
 
   return (
     <div>
-      <Link
-        href={`/properties/${property.id}`}
-        className="text-sm font-semibold text-etch-mid"
-      >
-        ← {property.name}
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href={`/properties/${property.id}`}
+          className="text-sm font-semibold text-etch-mid"
+        >
+          ← {property.name}
+        </Link>
+        <ResetAuditButton auditId={audit.id} reload label="Reset" />
+      </div>
       <h1 className="mt-2 text-xl font-extrabold tracking-tight">{title}</h1>
 
       {/* Readiness at a glance */}

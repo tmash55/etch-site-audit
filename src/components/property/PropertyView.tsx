@@ -61,21 +61,61 @@ export default function PropertyView({
   initialTab: PropertyTab;
 }) {
   const router = useRouter();
+  const supabase = createClient();
   const [tab, setTab] = useState<PropertyTab>(initialTab);
+  // Visit timer state lives here so the header and the Visits panel stay in
+  // sync — start/stop is reachable from either.
+  const [visit, setVisit] = useState<PropertyVisit | null>(activeVisit);
+  const [endedVisit, setEndedVisit] = useState<PropertyVisit | null>(null);
+  const [visitBusy, setVisitBusy] = useState(false);
   const month = formatAuditMonth(
     monthlyAudit?.audit_month ?? new Date().toISOString().slice(0, 7) + "-01"
   );
   const openFollowUps = reminders.filter((r) => !r.done_at).length;
 
   async function startVisit() {
-    if (activeVisit) {
+    if (visit || visitBusy) {
       setTab("overview");
       return;
     }
-    await createClient()
+    setVisitBusy(true);
+    const { data } = await supabase
       .from("property_visits")
-      .insert({ property_id: property.id, user_id: userId });
+      .insert({ property_id: property.id, user_id: userId })
+      .select("*")
+      .single();
+    if (data) setVisit(data as PropertyVisit);
+    setVisitBusy(false);
     setTab("overview");
+  }
+
+  async function endVisit() {
+    if (!visit || visitBusy) return;
+    setVisitBusy(true);
+    const ended_at = new Date().toISOString();
+    await supabase
+      .from("property_visits")
+      .update({ ended_at })
+      .eq("id", visit.id);
+    setEndedVisit({ ...visit, ended_at });
+    setVisit(null);
+    setVisitBusy(false);
+    setTab("overview");
+  }
+
+  async function saveVisit(notes: string, talked: boolean, cancelled: boolean) {
+    if (!endedVisit) return;
+    setVisitBusy(true);
+    await supabase
+      .from("property_visits")
+      .update({
+        notes: notes.trim() || null,
+        talked_to_owner: cancelled ? false : talked,
+        cancelled,
+      })
+      .eq("id", endedVisit.id);
+    setEndedVisit(null);
+    setVisitBusy(false);
     router.refresh();
   }
 
@@ -89,9 +129,10 @@ export default function PropertyView({
         coverCandidates={coverCandidates}
         tags={tags.map((t) => t.name)}
         openFollowUps={openFollowUps}
-        activeVisit={activeVisit}
+        activeVisit={visit}
         onTab={setTab}
         onStartVisit={startVisit}
+        onEndVisit={endVisit}
       />
 
       <PropertyTabs tab={tab} onTab={setTab} />
@@ -144,10 +185,13 @@ export default function PropertyView({
 
             {crmReady && (
               <VisitTracker
-                propertyId={property.id}
-                userId={userId}
-                activeVisit={activeVisit}
+                activeVisit={visit}
+                endedVisit={endedVisit}
                 recentVisits={pastVisits}
+                busy={visitBusy}
+                onStart={startVisit}
+                onEnd={endVisit}
+                onSave={saveVisit}
               />
             )}
           </div>

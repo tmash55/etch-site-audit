@@ -10,6 +10,7 @@ import type {
   PropertyVisit,
 } from "@/lib/types";
 import PropertyAvatar from "./PropertyAvatar";
+import ResetAuditButton from "@/components/audit/ResetAuditButton";
 import type { PropertyTab } from "./PropertyTabs";
 import {
   EditIcon,
@@ -77,6 +78,7 @@ export default function PropertyActionHub({
   activeVisit,
   onTab,
   onStartVisit,
+  onEndVisit,
 }: {
   property: Property;
   monthlyAudit: Audit | null;
@@ -88,6 +90,7 @@ export default function PropertyActionHub({
   activeVisit: PropertyVisit | null;
   onTab: (t: PropertyTab) => void;
   onStartVisit: () => void;
+  onEndVisit: () => void;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
   const action = primaryAction(monthlyAudit, latestReportUrl);
@@ -148,20 +151,26 @@ export default function PropertyActionHub({
         )}
       </div>
 
-      {/* Active visit timer bar */}
+      {/* Active visit timer bar — tap the timer for details, End to stop */}
       {activeVisit && (
-        <button
-          onClick={() => onTab("overview")}
-          className="mt-4 flex w-full items-center justify-between rounded-full border-2 border-etch-bright bg-etch-bright/5 px-4 py-2.5 text-left transition-transform active:scale-[0.99]"
-        >
-          <span className="flex items-center gap-2 text-sm font-bold text-etch-mid">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-etch-bright" />
-            On site
-          </span>
-          <span className="text-lg font-extrabold tracking-tight text-etch-mid">
-            <Elapsed since={activeVisit.started_at} />
-          </span>
-        </button>
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-full border-2 border-etch-bright bg-etch-bright/5 px-4 py-2">
+          <button
+            onClick={() => onTab("overview")}
+            className="flex min-w-0 items-center gap-2 text-left"
+          >
+            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-etch-bright" />
+            <span className="text-sm font-bold text-etch-mid">On site</span>
+            <span className="text-lg font-extrabold tracking-tight text-etch-mid">
+              <Elapsed since={activeVisit.started_at} />
+            </span>
+          </button>
+          <button
+            onClick={onEndVisit}
+            className="shrink-0 rounded-full bg-etch-deep px-4 py-1.5 text-xs font-bold text-white transition-transform active:scale-[0.96]"
+          >
+            End Visit
+          </button>
+        </div>
       )}
 
       {/* Primary audit action */}
@@ -197,13 +206,20 @@ export default function PropertyActionHub({
           </form>
         )}
 
-        {/* Custom audit secondary option — opens a popup */}
-        <button
-          onClick={() => setCustomOpen(true)}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 transition-colors hover:text-etch-mid"
-        >
-          <PlusIcon className="h-3.5 w-3.5" /> Custom Audit
-        </button>
+        {/* Secondary options: custom audit + reset (when one is in progress) */}
+        <div className="mt-2 flex items-center justify-center gap-4">
+          <button
+            onClick={() => setCustomOpen(true)}
+            className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 transition-colors hover:text-etch-mid"
+          >
+            <PlusIcon className="h-3.5 w-3.5" /> Custom Audit
+          </button>
+          {monthlyAudit &&
+            monthlyAudit.status !== "sent" &&
+            monthlyAudit.status !== "archived" && (
+              <ResetAuditButton auditId={monthlyAudit.id} />
+            )}
+        </div>
       </div>
 
       {/* Quick actions */}
@@ -228,13 +244,13 @@ export default function PropertyActionHub({
           <span className="text-[10px] font-bold">Email</span>
         </a>
         <button
-          onClick={() => (activeVisit ? onTab("overview") : onStartVisit())}
+          onClick={() => (activeVisit ? onEndVisit() : onStartVisit())}
           className={`flex flex-col items-center gap-1 rounded-xl py-2.5 transition-transform active:scale-[0.95] ${
             activeVisit ? "bg-etch-bright text-white" : "bg-etch-bright/10 text-etch-mid"
           }`}
         >
           <PulseIcon className="h-5 w-5" />
-          <span className="text-[10px] font-bold">{activeVisit ? "On Site" : "Visit"}</span>
+          <span className="text-[10px] font-bold">{activeVisit ? "End Visit" : "Visit"}</span>
         </button>
         <button
           onClick={() => onTab("activity")}
