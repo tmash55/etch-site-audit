@@ -20,6 +20,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   EyeIcon,
+  MailIcon,
   RefreshIcon,
   RotateIcon,
   SaveIcon,
@@ -35,6 +36,9 @@ const CATEGORIES: PhotoCategory[] = [
   "upsell",
   "other",
 ];
+
+// Revealed once Google sign-in is configured (see login page note).
+const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED === "true";
 
 export default function ReviewEditor({
   audit,
@@ -62,6 +66,8 @@ export default function ReviewEditor({
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [gmailDraftUrl, setGmailDraftUrl] = useState<string | null>(null);
+  const [gmailNeedsConnect, setGmailNeedsConnect] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [sentPreview, setSentPreview] = useState<{
@@ -159,6 +165,51 @@ export default function ReviewEditor({
       }
     }
     setBusy(null);
+  }
+
+  // Save the current copy + a fresh PDF, then create a draft of the email in
+  // the PM's own Gmail (they review & send from there).
+  async function handleGmailDraft() {
+    setBusy("gmail");
+    setError(null);
+    setGmailDraftUrl(null);
+    setGmailNeedsConnect(false);
+    try {
+      if (!(await saveDraft())) return;
+      const pdfUrl = await generatePdf();
+      if (!pdfUrl) return;
+      const res = await fetch(`/api/audits/${audit.id}/gmail-draft`, {
+        method: "POST",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 409 && body.needsConnect) {
+        setGmailNeedsConnect(true);
+        return;
+      }
+      if (!res.ok) throw new Error(body.error || "Could not create the Gmail draft.");
+      setGmailDraftUrl(body.gmailUrl);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create the Gmail draft.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function connectGmail() {
+    setError(null);
+    const { error: e } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        scopes: "https://www.googleapis.com/auth/gmail.compose",
+        redirectTo: `${window.location.origin}/audits/${audit.id}/prepare`,
+        queryParams: {
+          access_type: "offline",
+          prompt: "consent",
+          hd: "etchoutdoor.com",
+        },
+      },
+    });
+    if (e) setError("Could not start Google sign-in. Please try again.");
   }
 
   async function handleApproveSend() {
@@ -630,6 +681,50 @@ export default function ReviewEditor({
           Sends to {property.owner_contact_name} ·{" "}
           {property.owner_contact_email}
         </p>
+
+        {/* Draft the email in the PM's own Gmail for review before sending.
+            Hidden until Google sign-in is configured. */}
+        {GOOGLE_ENABLED &&
+          (gmailDraftUrl ? (
+          <a
+            href={gmailDraftUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-50 py-3 text-sm font-bold text-emerald-800 transition-transform active:scale-[0.98]"
+          >
+            <CheckIcon className="h-4 w-4" /> Draft saved — open Gmail to review &amp; send
+          </a>
+        ) : gmailNeedsConnect ? (
+          <div className="mt-3 rounded-xl border border-etch-soft p-3">
+            <p className="text-sm text-gray-500">
+              Connect your Gmail to save a draft there. You&apos;ll sign in with
+              Google once.
+            </p>
+            <button
+              onClick={connectGmail}
+              className="mt-2 w-full rounded-full border border-etch-soft py-2.5 text-sm font-bold text-etch-mid transition-transform active:scale-[0.98]"
+            >
+              Connect Gmail
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={handleGmailDraft}
+            disabled={!!busy}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-etch-soft py-3 text-sm font-bold text-etch-mid transition-transform active:scale-[0.98] disabled:opacity-50"
+          >
+            {busy === "gmail" ? (
+              <>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-etch-mid" />
+                Saving draft…
+              </>
+            ) : (
+              <>
+                <MailIcon className="h-4 w-4" /> Save draft to my Gmail
+              </>
+            )}
+          </button>
+          ))}
       </section>
 
       {error && (
