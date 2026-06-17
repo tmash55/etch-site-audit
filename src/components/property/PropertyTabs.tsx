@@ -25,7 +25,7 @@ export default function PropertyTabs({
   onTab: (t: PropertyTab) => void;
 }) {
   return (
-    <div className="no-scrollbar -mx-4 mt-6 overflow-x-auto border-b border-etch-soft px-4">
+    <div className="no-scrollbar -mx-4 mt-6 touch-pan-x overflow-x-auto overflow-y-hidden border-b border-etch-soft px-4">
       <div className="flex w-max gap-1">
         {TABS.map((t) => (
           <button
@@ -37,7 +37,7 @@ export default function PropertyTabs({
           >
             {t.label}
             {tab === t.key && (
-              <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-etch-bright" />
+              <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-etch-bright" />
             )}
           </button>
         ))}

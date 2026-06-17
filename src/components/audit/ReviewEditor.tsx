@@ -496,50 +496,6 @@ export default function ReviewEditor({
         )}
       </section>
 
-      {/* Photos — quick caption editing inline */}
-      <section className="mt-6">
-        <label className={sectionLabel}>
-          Photos & Captions (first 2 per section appear in the report)
-        </label>
-        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {photos.map((p, i) => (
-            <div
-              key={p.id}
-              className="overflow-hidden rounded-xl border border-etch-soft"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.thumbnail_url ?? p.storage_url}
-                alt=""
-                onClick={() => setLightbox(i)}
-                className="aspect-square w-full cursor-zoom-in object-cover"
-              />
-              <input
-                value={copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? ""}
-                onChange={(e) => setPhotoCaption(p.id, e.target.value)}
-                placeholder="Caption"
-                className="w-full border-t border-etch-soft px-2 py-1.5 text-xs outline-none focus:bg-etch-soft/40"
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Email to the primary contact */}
-      <section className="mt-6">
-        <label className={sectionLabel}>Email to Primary Contact</label>
-        <AutoTextarea
-          value={copy.email_body}
-          onChange={(e) => patchCopy({ email_body: e.target.value })}
-          rows={6}
-          className={inputClass}
-        />
-        <p className="mt-1 text-xs text-gray-400">
-          Sends to {property.owner_contact_name} ·{" "}
-          {property.owner_contact_email}
-        </p>
-      </section>
-
       {/* Photo order & categories — controls how photos appear in the PDF */}
       <section className="mt-6">
         <button
@@ -630,6 +586,50 @@ export default function ReviewEditor({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Photos — quick caption editing inline */}
+      <section className="mt-6">
+        <label className={sectionLabel}>
+          Photos & Captions (first 2 per section appear in the report)
+        </label>
+        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {photos.map((p, i) => (
+            <div
+              key={p.id}
+              className="overflow-hidden rounded-xl border border-etch-soft"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={p.thumbnail_url ?? p.storage_url}
+                alt=""
+                onClick={() => setLightbox(i)}
+                className="aspect-square w-full cursor-zoom-in object-cover"
+              />
+              <input
+                value={copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? ""}
+                onChange={(e) => setPhotoCaption(p.id, e.target.value)}
+                placeholder="Caption"
+                className="w-full border-t border-etch-soft px-2 py-1.5 text-xs outline-none focus:bg-etch-soft/40"
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Email to the primary contact */}
+      <section className="mt-6">
+        <label className={sectionLabel}>Email to Primary Contact</label>
+        <AutoTextarea
+          value={copy.email_body}
+          onChange={(e) => patchCopy({ email_body: e.target.value })}
+          rows={6}
+          className={inputClass}
+        />
+        <p className="mt-1 text-xs text-gray-400">
+          Sends to {property.owner_contact_name} ·{" "}
+          {property.owner_contact_email}
+        </p>
       </section>
 
       {error && (
