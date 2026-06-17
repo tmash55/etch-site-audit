@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/supabase/server";
 import { currentAuditMonth } from "@/lib/dates";
 
-const TEMPLATES = ["standard", "quarterly", "minimal"];
+const TEMPLATES = ["standard", "quarterly", "job_packet"];
 
 // Statuses a PM is allowed to wipe and start over from.
 const RESETTABLE = ["draft", "generated", "pending_approval", "approved"];

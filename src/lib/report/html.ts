@@ -8,9 +8,10 @@ import { REPORT_TEMPLATES } from "@/lib/types";
 import { ETCH_LOGO_DATA_URI } from "./logo";
 
 /**
- * Renders the Etch Site Audit report as a standalone HTML document in one of
- * three layouts (standard / quarterly / minimal), all sharing the same design
- * language from Etch's Canva templates: letterspaced SITE AUDIT masthead,
+ * Renders the Etch report as a standalone HTML document in one of three
+ * layouts: the customer-facing standard / quarterly site audits, and the
+ * internal job_packet (scope of work, blank services table, optional site map,
+ * photos + sign-off). All share Etch's design language: letterspaced masthead,
  * cyan section bars, "WE GROW TOGETHER" footer, script signature.
  */
 export interface ReportData {
@@ -21,6 +22,8 @@ export interface ReportData {
   pmPhone: string | null;
   auditMonthLabel: string;
   reportDateLabel: string;
+  // Optional aerial/site map the PM uploaded; only used by the job packet.
+  jobMapUrl?: string | null;
 }
 
 export function buildReportHtml(
@@ -30,8 +33,8 @@ export function buildReportHtml(
   const pages =
     template === "quarterly"
       ? quarterlyPages(data)
-      : template === "minimal"
-        ? minimalPages(data)
+      : template === "job_packet"
+        ? jobPacketPages(data)
         : standardPages(data);
 
   return `<!DOCTYPE html>
@@ -137,22 +140,135 @@ function quarterlyPages(d: ReportData): string[] {
   ];
 }
 
-function minimalPages(d: ReportData): string[] {
-  const good = byCategory(d.photos, ["looks_good"]).slice(0, 2);
-  const improve = byCategory(d.photos, ["needs_improvement", "upsell"]).slice(0, 2);
+/* ------------------------------------------------------------------ */
+/* Job packet — internal crew document                                 */
+/* ------------------------------------------------------------------ */
 
-  return [
-    coverPage(d, "minimal"),
+function jobPacketPages(d: ReportData): string[] {
+  const pages = [jobPacketCover(d), jobPacketServices(), jobPacketPhotos(d)];
+  // Site map sits on its own page, only when the PM uploaded one.
+  if (d.jobMapUrl) pages.splice(2, 0, jobPacketMap(d));
+  return pages;
+}
 
-    `${sectionBar("Highlights")}
-     ${photoGrid(good, d.copy)}
-     <div class="section-gap"></div>
-     ${sectionBar("Observations")}
-     ${photoGrid(improve, d.copy, true)}`,
+function jobPacketCover(d: ReportData): string {
+  const p = d.property;
+  // The audit's exec summary is the closest narrative to "client conversations
+  // and expectations"; action items become the scope checklist.
+  const scope = d.copy.executive_summary?.trim();
+  const items = d.copy.improvements?.action_items ?? [];
 
-    `${masthead()}
-     ${signature(d)}`,
-  ];
+  return `<div class="jp-head">
+    <div class="jp-head-left">
+      <div class="label sm">Opportunity</div>
+      <div class="jp-opp">${esc(p.name)}</div>
+      <div class="jp-brand">ETCH Outdoor Living</div>
+    </div>
+    <img class="jp-logo" src="${ETCH_LOGO_DATA_URI}" alt="etch" />
+  </div>
+
+  <div class="jp-meta">
+    <div class="jp-meta-col">
+      <div class="jp-line"><span>Production Manager</span><strong>${esc(d.pmName)}</strong></div>
+      ${d.pmPhone ? `<div class="jp-line"><span>Phone</span><strong>${esc(d.pmPhone)}</strong></div>` : ""}
+    </div>
+    <div class="jp-meta-col">
+      <div class="jp-line"><span>Primary Contact</span><strong>${esc(p.owner_contact_name)}</strong></div>
+      ${p.owner_contact_phone ? `<div class="jp-line"><span>Contact Phone</span><strong>${esc(p.owner_contact_phone)}</strong></div>` : ""}
+    </div>
+  </div>
+  <div class="jp-line jp-address"><span>Property Address</span><strong>${esc(p.address_line_1)}, ${esc(p.city)}, ${esc(p.state)} ${esc(p.postal_code)}</strong></div>
+
+  <div class="jp-rule"></div>
+
+  ${sectionBar("Scope of Work")}
+  ${
+    scope
+      ? `<p class="body-copy"><strong>Client Conversations &amp; Expectations:</strong> ${esc(scope)}</p>`
+      : `<p class="body-copy"><strong>Client Conversations &amp; Expectations:</strong></p>
+         <div class="jp-fill-lines"><div></div><div></div><div></div></div>`
+  }
+  ${
+    items.length
+      ? `<div class="jp-sub">Work to be performed</div>${bullets(items)}`
+      : ""
+  }
+
+  <div class="jp-stats">
+    <div class="jp-stat"><span>Crew Size</span><div class="jp-blank"></div></div>
+    <div class="jp-stat"><span>Budgeted Hours</span><div class="jp-blank"></div></div>
+    <div class="jp-stat"><span>Tentative Duration</span><div class="jp-blank"></div></div>
+  </div>`;
+}
+
+function jobPacketServices(): string {
+  // Intentionally blank — the crew fills the table in by hand on the printed
+  // packet (per Etch's workflow).
+  const blankRows = Array.from(
+    { length: 8 },
+    () =>
+      `<tr><td></td><td></td><td></td><td class="num"></td><td></td></tr>`
+  ).join("");
+
+  return `${sectionBar("Services")}
+  <p class="jp-note">Listed in the order they should be completed. Fill in on site.</p>
+  <table class="jp-table">
+    <thead>
+      <tr>
+        <th>Ticket Label</th>
+        <th>Reflected Service</th>
+        <th>Client Expectation</th>
+        <th class="num">Est. Hrs</th>
+        <th>Tools Needed</th>
+      </tr>
+    </thead>
+    <tbody>${blankRows}</tbody>
+  </table>`;
+}
+
+function jobPacketMap(d: ReportData): string {
+  const p = d.property;
+  return `<div class="jp-map-head">
+    <img class="jp-logo sm" src="${ETCH_LOGO_DATA_URI}" alt="etch" />
+    <div>
+      <div class="jp-opp sm">${esc(p.name)}</div>
+      <div class="address">${esc(p.address_line_1)}, ${esc(p.city)}, ${esc(p.state)} ${esc(p.postal_code)}</div>
+    </div>
+  </div>
+  ${sectionBar("Site Map")}
+  <div class="jp-map"><img src="${d.jobMapUrl}" alt="Site map" /></div>`;
+}
+
+function jobPacketPhotos(d: ReportData): string {
+  const shots = d.photos.slice(0, 6);
+  return `${sectionBar("Site Photos")}
+  ${shots.length ? jobPacketPhotoGrid(shots, d.copy) : `<p class="body-copy">No photos were captured for this job.</p>`}
+  ${jobPacketSignature()}`;
+}
+
+function jobPacketPhotoGrid(photos: AuditPhoto[], copy: ReportCopy): string {
+  return `<div class="jp-photo-grid">
+    ${photos
+      .map((p) => {
+        const cap = esc(copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? "");
+        return `<figure class="jp-photo">
+          <img src="${p.storage_url}" alt="" />
+          ${cap ? `<figcaption>${cap}</figcaption>` : ""}
+        </figure>`;
+      })
+      .join("\n")}
+  </div>`;
+}
+
+function jobPacketSignature(): string {
+  return `<div class="jp-sign">
+    <div class="sig-label">Production Manager Sign-Off</div>
+    <div class="jp-sign-row">
+      <div class="jp-sign-cell"><div class="jp-sign-line"></div><span>Print</span></div>
+      <div class="jp-sign-cell"><div class="jp-sign-line"></div><span>Signature</span></div>
+      <div class="jp-sign-cell sm"><div class="jp-sign-line"></div><span>Date</span></div>
+    </div>
+  </div>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -442,4 +558,51 @@ const CSS = `
   .sig-cell .script { font-family: 'Allura', cursive; font-size: 42px; line-height: 1; }
   .sig-cell .date-line { font-size: 13px; padding-bottom: 10px; }
   .sig-name { font-size: 11px; margin-top: 6px; text-align: center; width: 3in; }
+
+  /* ---- Job packet (internal crew document) ---- */
+  .jp-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .jp-opp { font-size: 26px; font-weight: 800; letter-spacing: 0.01em; margin-top: 2px; }
+  .jp-opp.sm { font-size: 18px; }
+  .jp-brand { font-size: 15px; font-weight: 700; color: var(--cyan); margin-top: 2px; }
+  .jp-logo { height: 64px; }
+  .jp-logo.sm { height: 40px; }
+
+  .jp-meta { display: flex; gap: 0.5in; margin-top: 0.4in; }
+  .jp-meta-col { flex: 1; }
+  .jp-line { display: flex; justify-content: space-between; gap: 0.2in; font-size: 12.5px; padding: 5px 0; border-bottom: 1px solid #eee; }
+  .jp-line span { color: var(--gray); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; font-size: 10.5px; align-self: center; }
+  .jp-line strong { text-align: right; }
+  .jp-address { margin-top: 0.12in; }
+  .jp-rule { height: 2px; background: var(--deep); margin: 0.32in 0 0.05in; }
+
+  .jp-sub { margin-top: 0.22in; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--deep); }
+  .jp-fill-lines { margin-top: 0.1in; }
+  .jp-fill-lines div { border-bottom: 1px solid #cfcfcf; height: 0.32in; }
+
+  .jp-stats { display: flex; gap: 0.35in; margin-top: 0.4in; }
+  .jp-stat { flex: 1; }
+  .jp-stat span { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); }
+  .jp-blank { margin-top: 0.18in; border-bottom: 1.5px solid #bdbdbd; height: 1px; }
+
+  .jp-note { font-size: 11px; color: var(--gray); margin: 0.18in 0 0.14in; font-style: italic; }
+  .jp-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 0.1in; }
+  .jp-table th { background: var(--cyan); color: #fff; text-align: left; padding: 8px 9px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .jp-table th.num, .jp-table td.num { width: 0.7in; text-align: center; }
+  .jp-table td { border: 1px solid #d8d8d8; height: 0.62in; padding: 6px 9px; vertical-align: top; }
+  .jp-table thead th { border: 1px solid var(--cyan); }
+
+  .jp-map-head { display: flex; align-items: center; gap: 0.2in; margin-bottom: 0.25in; }
+  .jp-map { margin-top: 0.2in; }
+  .jp-map img { width: 100%; max-height: 7.4in; object-fit: contain; display: block; }
+
+  .jp-photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.28in; margin: 0.3in 0 0.4in; }
+  .jp-photo img { width: 100%; height: 2.55in; object-fit: cover; display: block; border-radius: 4px; }
+  .jp-photo figcaption { margin-top: 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); }
+
+  .jp-sign { margin-top: 0.5in; }
+  .jp-sign-row { display: flex; gap: 0.4in; margin-top: 0.4in; }
+  .jp-sign-cell { flex: 1; }
+  .jp-sign-cell.sm { flex: 0 0 2in; }
+  .jp-sign-line { border-bottom: 1px solid #9b9b9b; height: 0.5in; }
+  .jp-sign-cell span { display: block; margin-top: 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gray); }
 `;

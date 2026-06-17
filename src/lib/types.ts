@@ -7,7 +7,7 @@ export type AuditStatus =
   | "sent"
   | "archived";
 export type PhotoCategory = "looks_good" | "needs_improvement" | "upsell" | "other";
-export type ReportTemplate = "standard" | "quarterly" | "minimal";
+export type ReportTemplate = "standard" | "quarterly" | "job_packet";
 export type AuditType = "monthly" | "custom";
 
 export interface User {
@@ -78,6 +78,7 @@ export interface Audit {
   audit_type: AuditType;
   title: string | null;
   template: ReportTemplate;
+  job_map_url: string | null;
   status: AuditStatus;
   started_at: string;
   finished_walkthrough_at: string | null;
@@ -204,10 +205,11 @@ export const REPORT_TEMPLATES: {
     reportType: "Quarterly Site Audit",
   },
   {
-    value: "minimal",
-    label: "Minimal",
-    description: "3 pages — cover, photo highlights & observations, sign-off",
-    reportType: "Standard Site Audit",
+    value: "job_packet",
+    label: "Job Packet",
+    description:
+      "Internal crew packet — scope of work, blank services table, site map & photos with sign-off",
+    reportType: "Job Packet",
   },
 ];
 

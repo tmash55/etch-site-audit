@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { compressImage } from "@/lib/images";
 import { formatAuditMonth } from "@/lib/dates";
 import {
   PHOTO_CATEGORY_LABELS,
@@ -68,6 +69,9 @@ export default function PrepareReport({
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const [mapUrl, setMapUrl] = useState<string | null>(audit.job_map_url ?? null);
+  const [mapBusy, setMapBusy] = useState(false);
+  const mapInput = useRef<HTMLInputElement>(null);
 
   const title = auditLabel(audit, formatAuditMonth(audit.audit_month));
   const hasNotes = Boolean(note?.raw_text?.trim() || note?.transcript?.trim());
@@ -81,6 +85,51 @@ export default function PrepareReport({
   async function selectTemplate(value: ReportTemplate) {
     setTemplate(value);
     await supabase.from("audits").update({ template: value }).eq("id", audit.id);
+  }
+
+  // Job-packet site map: stored in the audit-photos bucket, URL saved on the
+  // audit so the PDF builder can place it on its own page.
+  async function uploadMap(file: File | null) {
+    if (!file) return;
+    setMapBusy(true);
+    setError(null);
+    try {
+      const blob = await compressImage(file);
+      const path = `${audit.id}/map/${crypto.randomUUID()}.jpg`;
+      const { error: upErr } = await supabase.storage
+        .from("audit-photos")
+        .upload(path, blob, { contentType: "image/jpeg" });
+      if (upErr) throw upErr;
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from("audit-photos").getPublicUrl(path);
+      const { error: dbErr } = await supabase
+        .from("audits")
+        .update({ job_map_url: publicUrl })
+        .eq("id", audit.id);
+      if (dbErr) throw dbErr;
+      setMapUrl(publicUrl);
+    } catch (e) {
+      console.error("Map upload failed", e);
+      setError("Couldn't upload the site map. Check your connection and retry.");
+    } finally {
+      setMapBusy(false);
+    }
+  }
+
+  async function removeMap() {
+    setMapBusy(true);
+    try {
+      await supabase
+        .from("audits")
+        .update({ job_map_url: null })
+        .eq("id", audit.id);
+      setMapUrl(null);
+    } catch (e) {
+      console.error("Map remove failed", e);
+    } finally {
+      setMapBusy(false);
+    }
   }
 
   async function generateReport() {
@@ -258,6 +307,55 @@ export default function PrepareReport({
           {REPORT_TEMPLATES.find((t) => t.value === template)?.description}
         </p>
       </section>
+
+      {/* Job packet: optional site map upload (renders on its own packet page) */}
+      {template === "job_packet" && (
+        <section className="mt-6">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+            Site Map
+          </h2>
+          <input
+            ref={mapInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              uploadMap(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+          {mapUrl ? (
+            <div className="mt-2 overflow-hidden rounded-xl border border-etch-soft">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={mapUrl} alt="Site map" className="max-h-64 w-full object-contain bg-etch-soft/30" />
+              <div className="flex items-center justify-between gap-2 border-t border-etch-soft p-2">
+                <button
+                  onClick={() => mapInput.current?.click()}
+                  disabled={mapBusy}
+                  className="text-xs font-bold text-etch-mid disabled:opacity-50"
+                >
+                  {mapBusy ? "Uploading…" : "Replace"}
+                </button>
+                <button
+                  onClick={removeMap}
+                  disabled={mapBusy}
+                  className="text-xs font-bold text-red-500 disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => mapInput.current?.click()}
+              disabled={mapBusy}
+              className="mt-2 flex w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-etch-soft py-8 text-sm font-semibold text-gray-400 disabled:opacity-50"
+            >
+              {mapBusy ? "Uploading…" : "Upload an aerial / site map (optional)"}
+            </button>
+          )}
+        </section>
+      )}
 
       {error && (
         <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
