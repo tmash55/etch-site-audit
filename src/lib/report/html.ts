@@ -373,7 +373,9 @@ const CSS = `
   .summary-block p { font-size: 12.5px; line-height: 1.7; margin-top: 8px; }
 
   /* Content */
-  .body-copy { font-size: 12.5px; line-height: 1.75; margin: 0.25in 0 0.3in; }
+  /* Cap the measure so paragraphs don't run the full page width — cleaner
+     line breaks and easier reading. */
+  .body-copy { font-size: 12.5px; line-height: 1.75; margin: 0.25in 0 0.3in; max-width: 6in; }
   .photo-grid { display: flex; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: flex-start; }
   .photo-card { flex: 1; min-width: 0; }
   /* Natural orientation: photos render at their own aspect ratio inside
@@ -388,7 +390,7 @@ const CSS = `
   }
   .section-gap { height: 0.25in; }
 
-  .action-list { margin: 0.1in 0 0 0.25in; }
+  .action-list { margin: 0.1in 0 0 0.25in; max-width: 6in; }
   .action-list li { font-size: 12.5px; line-height: 1.8; padding-left: 6px; }
   .action-list li::marker { color: var(--cyan); font-weight: 700; }
 
