@@ -79,44 +79,68 @@ export default function PropertyView({
       return;
     }
     setVisitBusy(true);
-    const { data } = await supabase
-      .from("property_visits")
-      .insert({ property_id: property.id, user_id: userId })
-      .select("*")
-      .single();
-    if (data) setVisit(data as PropertyVisit);
-    setVisitBusy(false);
-    setTab("overview");
+    try {
+      const { data, error } = await supabase
+        .from("property_visits")
+        .insert({ property_id: property.id, user_id: userId })
+        .select("*")
+        .single();
+      if (error) throw error;
+      if (data) setVisit(data as PropertyVisit);
+      setTab("overview");
+    } catch (e) {
+      console.error("Failed to start visit", e);
+      alert("Couldn't start the visit timer. Please try again.");
+    } finally {
+      setVisitBusy(false);
+    }
   }
 
   async function endVisit() {
     if (!visit || visitBusy) return;
     setVisitBusy(true);
     const ended_at = new Date().toISOString();
-    await supabase
-      .from("property_visits")
-      .update({ ended_at })
-      .eq("id", visit.id);
-    setEndedVisit({ ...visit, ended_at });
-    setVisit(null);
-    setVisitBusy(false);
-    setTab("overview");
+    try {
+      // Only flip the UI to "ended" once the end has actually persisted —
+      // otherwise an aborted request (e.g. navigating away on mobile) would
+      // leave ended_at null in the DB and the timer would resume on return.
+      const { error } = await supabase
+        .from("property_visits")
+        .update({ ended_at })
+        .eq("id", visit.id);
+      if (error) throw error;
+      setEndedVisit({ ...visit, ended_at });
+      setVisit(null);
+      setTab("overview");
+    } catch (e) {
+      console.error("Failed to end visit", e);
+      alert("Couldn't stop the visit timer. Please try again.");
+    } finally {
+      setVisitBusy(false);
+    }
   }
 
   async function saveVisit(notes: string, talked: boolean, cancelled: boolean) {
     if (!endedVisit) return;
     setVisitBusy(true);
-    await supabase
-      .from("property_visits")
-      .update({
-        notes: notes.trim() || null,
-        talked_to_owner: cancelled ? false : talked,
-        cancelled,
-      })
-      .eq("id", endedVisit.id);
-    setEndedVisit(null);
-    setVisitBusy(false);
-    router.refresh();
+    try {
+      const { error } = await supabase
+        .from("property_visits")
+        .update({
+          notes: notes.trim() || null,
+          talked_to_owner: cancelled ? false : talked,
+          cancelled,
+        })
+        .eq("id", endedVisit.id);
+      if (error) throw error;
+      setEndedVisit(null);
+      router.refresh();
+    } catch (e) {
+      console.error("Failed to save visit", e);
+      alert("Couldn't save the visit notes. Please try again.");
+    } finally {
+      setVisitBusy(false);
+    }
   }
 
   return (

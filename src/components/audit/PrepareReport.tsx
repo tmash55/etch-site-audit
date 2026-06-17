@@ -46,12 +46,19 @@ export default function PrepareReport({
   photos,
   note,
   findings,
+  embedded = false,
+  hasReport = false,
 }: {
   audit: Audit;
   property: Property;
   photos: AuditPhoto[];
   note: AuditNote | null;
   findings: AuditFinding[];
+  // When embedded in the combined report workspace, this component drops its
+  // own page header and fixed Generate bar — the workspace owns the header and
+  // generating reveals the review section in-place instead of navigating.
+  embedded?: boolean;
+  hasReport?: boolean;
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -95,7 +102,14 @@ export default function PrepareReport({
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || "Report generation failed.");
       }
-      router.push(`/audits/${audit.id}/review`);
+      if (embedded) {
+        // Re-fetch server data so the review section appears below; the
+        // workspace scrolls to it once the new report is rendered.
+        router.refresh();
+        setGenerating(false);
+      } else {
+        router.push(`/audits/${audit.id}/review`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Report generation failed.");
       setGenerating(false);
@@ -104,18 +118,22 @@ export default function PrepareReport({
 
   return (
     <div>
-      <Link
-        href={`/audits/${audit.id}`}
-        className="text-sm font-semibold text-etch-mid"
-      >
-        ← Back to Walk Mode
-      </Link>
-      <h1 className="mt-2 text-xl font-extrabold tracking-tight">
-        Prepare Report
-      </h1>
-      <p className="mt-1 text-sm text-gray-500">
-        {title} · {property.name}
-      </p>
+      {!embedded && (
+        <>
+          <Link
+            href={`/audits/${audit.id}`}
+            className="text-sm font-semibold text-etch-mid"
+          >
+            ← Back to Walk Mode
+          </Link>
+          <h1 className="mt-2 text-xl font-extrabold tracking-tight">
+            Prepare Report
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            {title} · {property.name}
+          </p>
+        </>
+      )}
 
       {/* Readiness summary */}
       <div className="mt-5 rounded-2xl border border-etch-soft p-4">
@@ -254,22 +272,42 @@ export default function PrepareReport({
         onNavigate={setLightbox}
       />
 
-      <div className="h-28" aria-hidden />
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
+      {embedded ? (
+        // Inline generate button: this sits between the inputs and the
+        // generated report on the combined workspace page.
         <button
           onClick={generateReport}
           disabled={generating || !ready}
-          className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2 rounded-full bg-etch-deep py-4 text-base font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-etch-deep py-4 text-base font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
         >
           {generating ? (
             "Writing your report…"
           ) : (
             <>
-              <SparkleIcon /> Generate Report
+              <SparkleIcon /> {hasReport ? "Regenerate Report" : "Generate Report"}
             </>
           )}
         </button>
-      </div>
+      ) : (
+        <>
+          <div className="h-28" aria-hidden />
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-etch-soft bg-surface/95 px-4 pt-3 backdrop-blur safe-bottom">
+            <button
+              onClick={generateReport}
+              disabled={generating || !ready}
+              className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2 rounded-full bg-etch-deep py-4 text-base font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
+            >
+              {generating ? (
+                "Writing your report…"
+              ) : (
+                <>
+                  <SparkleIcon /> Generate Report
+                </>
+              )}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

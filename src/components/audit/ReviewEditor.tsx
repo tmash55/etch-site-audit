@@ -42,12 +42,16 @@ export default function ReviewEditor({
   report,
   initialPhotos,
   monthlyProgress,
+  embedded = false,
 }: {
   audit: Audit;
   property: Property;
   report: Report;
   initialPhotos: AuditPhoto[];
   monthlyProgress: { sent: number; total: number };
+  // When embedded in the combined report workspace, the page header is owned
+  // by the workspace; this component renders only a compact section heading.
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -230,29 +234,46 @@ export default function ReviewEditor({
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          href={`/audits/${audit.id}`}
-          className="text-sm font-semibold text-etch-mid"
-        >
-          ← Back to audit
-        </Link>
-        {!isSent && (
-          <ResetAuditButton
-            auditId={audit.id}
-            redirectTo={`/audits/${audit.id}`}
-            label="Reset"
-          />
-        )}
-      </div>
-      <h1 className="mt-2 text-xl font-extrabold tracking-tight">
-        Review Report — {property.name}
-      </h1>
-      <p className="text-sm text-gray-500">
-        {auditLabel(audit, formatAuditMonth(audit.audit_month))} ·{" "}
-        <span className="capitalize">{audit.template ?? "standard"}</span>{" "}
-        template · v{report.version}
-      </p>
+      {embedded ? (
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-etch-mid">
+            Generated Report · v{report.version}
+          </h2>
+          {!isSent && (
+            <ResetAuditButton
+              auditId={audit.id}
+              redirectTo={`/audits/${audit.id}`}
+              label="Reset"
+            />
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              href={`/audits/${audit.id}`}
+              className="text-sm font-semibold text-etch-mid"
+            >
+              ← Back to audit
+            </Link>
+            {!isSent && (
+              <ResetAuditButton
+                auditId={audit.id}
+                redirectTo={`/audits/${audit.id}`}
+                label="Reset"
+              />
+            )}
+          </div>
+          <h1 className="mt-2 text-xl font-extrabold tracking-tight">
+            Review Report — {property.name}
+          </h1>
+          <p className="text-sm text-gray-500">
+            {auditLabel(audit, formatAuditMonth(audit.audit_month))} ·{" "}
+            <span className="capitalize">{audit.template ?? "standard"}</span>{" "}
+            template · v{report.version}
+          </p>
+        </>
+      )}
 
       {sentPreview && (
         <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">

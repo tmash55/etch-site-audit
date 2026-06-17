@@ -28,7 +28,7 @@ import {
   EyeIcon,
   PhotoIcon,
   RotateIcon,
-  XIcon,
+  TrashIcon,
 } from "@/components/icons";
 
 const CATEGORIES: PhotoCategory[] = [
@@ -449,13 +449,6 @@ export default function AuditCapture({
                     className={`h-4 w-4 ${rotating === editing.id ? "animate-spin" : ""}`}
                   />
                 </button>
-                <button
-                  onClick={() => deletePhoto(editing)}
-                  aria-label="Delete photo"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm active:scale-[0.9]"
-                >
-                  <XIcon />
-                </button>
               </div>
             </div>
 
@@ -481,12 +474,21 @@ export default function AuditCapture({
               onBlur={(e) => setCaption(editing, e.target.value.trim())}
               className="mt-3 w-full rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-base outline-none focus:border-etch-bright"
             />
-            <button
-              onClick={() => setEditingId(null)}
-              className="mt-3 w-full rounded-full bg-etch-deep py-3 text-sm font-bold text-white active:scale-[0.98]"
-            >
-              Done
-            </button>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                onClick={() => deletePhoto(editing)}
+                aria-label="Delete photo"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-red-200 text-red-600 active:scale-[0.95]"
+              >
+                <TrashIcon className="h-5 w-5" />
+              </button>
+              <button
+                onClick={() => setEditingId(null)}
+                className="flex-1 rounded-full bg-etch-deep py-3 text-sm font-bold text-white active:scale-[0.98]"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

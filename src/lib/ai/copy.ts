@@ -61,6 +61,23 @@ const ReportCopySchema = z.object({
 
 export type GeneratedCopy = z.infer<typeof ReportCopySchema>;
 
+/** Raised when every model we try is overloaded (HTTP 529) or erroring (5xx).
+ *  The route turns this into a 503 so the client shows a "try again" message
+ *  rather than a generic failure. */
+export class AIBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AIBusyError";
+  }
+}
+
+// Opus is the primary; on sustained overload/server errors we fall back to
+// Sonnet, which draws from a separate capacity pool and still supports vision
+// and structured outputs. Anthropic was returning 529 (overloaded) on all
+// three SDK attempts, so the report generation 502'd — the fallback + extra
+// retries keep it working through demand spikes.
+const MODELS = ["claude-opus-4-8", "claude-sonnet-4-6"] as const;
+
 const SYSTEM_PROMPT = `You write customer-facing monthly property audit reports for Etch Outdoor Living, a professional lawn and landscaping company. You convert a project manager's raw field notes, voice transcript, and photos into polished report copy.
 
 Tone: professional, helpful, positive, never alarmist. Mix descriptive reporting with tactful, sales-oriented enhancement positioning.
@@ -96,7 +113,9 @@ export async function generateReportCopy({
   auditTitle?: string;
   template?: string;
 }): Promise<GeneratedCopy> {
-  const client = new Anthropic();
+  // maxRetries (default 2) covers transient 429/5xx/529 with exponential
+  // backoff. Bumped to 4 so a brief overload spike doesn't exhaust retries.
+  const client = new Anthropic({ maxRetries: 4 });
 
   const notesParts = [
     note.transcript ? `Voice note transcript:\n${note.transcript}` : null,
@@ -165,17 +184,41 @@ The PM took ${photos.length} photos, listed below with their IDs and categories.
     });
   }
 
-  const response = await client.messages.parse({
-    model: "claude-opus-4-8",
-    max_tokens: 8192,
-    thinking: { type: "adaptive" },
-    system: SYSTEM_PROMPT,
-    messages: [{ role: "user", content }],
-    output_config: { format: zodOutputFormat(ReportCopySchema) },
-  });
+  let lastBusyError: unknown;
+  for (const model of MODELS) {
+    try {
+      const response = await client.messages.parse({
+        model,
+        max_tokens: 8192,
+        thinking: { type: "adaptive" },
+        system: SYSTEM_PROMPT,
+        messages: [{ role: "user", content }],
+        output_config: { format: zodOutputFormat(ReportCopySchema) },
+      });
 
-  if (!response.parsed_output) {
-    throw new Error("Report copy generation returned no parsable output");
+      if (!response.parsed_output) {
+        throw new Error("Report copy generation returned no parsable output");
+      }
+      return response.parsed_output;
+    } catch (e) {
+      // Only fall back / report "busy" for capacity errors: 529 overloaded,
+      // 5xx server errors, and 429 rate limits. Anything else (bad request,
+      // auth, parsing) is a real bug — surface it immediately.
+      if (
+        e instanceof Anthropic.APIError &&
+        typeof e.status === "number" &&
+        (e.status >= 500 || e.status === 429)
+      ) {
+        lastBusyError = e;
+        continue;
+      }
+      throw e;
+    }
   }
-  return response.parsed_output;
+
+  throw new AIBusyError(
+    `All models overloaded after retries: ${
+      lastBusyError instanceof Error ? lastBusyError.message : "unknown"
+    }`
+  );
 }

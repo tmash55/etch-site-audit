@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { generateReportCopy } from "@/lib/ai/copy";
+import { generateReportCopy, AIBusyError } from "@/lib/ai/copy";
 import { formatAuditMonth } from "@/lib/dates";
 import { auditLabel, type ReportCopy } from "@/lib/types";
 
@@ -76,6 +76,15 @@ export async function POST(
     });
   } catch (e) {
     console.error("Copy generation failed", e);
+    if (e instanceof AIBusyError) {
+      return NextResponse.json(
+        {
+          error:
+            "Our AI is busy right now. Your notes and photos are saved — please tap Generate again in a moment.",
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "AI report generation failed. Please try again." },
       { status: 502 }
