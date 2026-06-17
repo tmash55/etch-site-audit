@@ -65,6 +65,7 @@ export async function POST(
     auditMonthLabel: formatAuditMonth(audit.audit_month),
     reportDateLabel: formatDate(new Date().toISOString()),
     jobMapUrl: audit.job_map_url ?? null,
+    jobDetails: audit.job_details ?? null,
   });
 
   let pdf: Buffer;

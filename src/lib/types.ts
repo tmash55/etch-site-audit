@@ -70,6 +70,18 @@ export interface Tag {
   name: string;
 }
 
+// Job-packet-only fields the PM enters on the edit page (free text so values
+// like "18 man hours on site" or "$4,500" read naturally on the PDF).
+export interface JobDetails {
+  sales_rep_name?: string;
+  sales_rep_phone?: string;
+  scope_of_work?: string;
+  crew_size?: string;
+  budgeted_hours?: string;
+  tentative_duration?: string;
+  estimated_budget?: string;
+}
+
 export interface Audit {
   id: string;
   property_id: string;
@@ -79,6 +91,7 @@ export interface Audit {
   title: string | null;
   template: ReportTemplate;
   job_map_url: string | null;
+  job_details: JobDetails | null;
   status: AuditStatus;
   started_at: string;
   finished_walkthrough_at: string | null;

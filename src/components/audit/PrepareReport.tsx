@@ -14,11 +14,13 @@ import {
   type AuditFinding,
   type AuditNote,
   type AuditPhoto,
+  type JobDetails,
   type PhotoCategory,
   type Property,
   type ReportTemplate,
 } from "@/lib/types";
 import PhotoLightbox from "@/components/PhotoLightbox";
+import AutoTextarea from "@/components/AutoTextarea";
 import FindingsEditor from "./FindingsEditor";
 import {
   CheckIcon,
@@ -72,6 +74,10 @@ export default function PrepareReport({
   const [mapUrl, setMapUrl] = useState<string | null>(audit.job_map_url ?? null);
   const [mapBusy, setMapBusy] = useState(false);
   const mapInput = useRef<HTMLInputElement>(null);
+  const [jobDetails, setJobDetails] = useState<JobDetails>(
+    audit.job_details ?? {}
+  );
+  const jobSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const title = auditLabel(audit, formatAuditMonth(audit.audit_month));
   const hasNotes = Boolean(note?.raw_text?.trim() || note?.transcript?.trim());
@@ -85,6 +91,18 @@ export default function PrepareReport({
   async function selectTemplate(value: ReportTemplate) {
     setTemplate(value);
     await supabase.from("audits").update({ template: value }).eq("id", audit.id);
+  }
+
+  // Job-packet details autosave (debounced) into audits.job_details.
+  function saveJobDetails(patch: Partial<JobDetails>) {
+    setJobDetails((prev) => {
+      const next = { ...prev, ...patch };
+      if (jobSaveTimer.current) clearTimeout(jobSaveTimer.current);
+      jobSaveTimer.current = setTimeout(() => {
+        supabase.from("audits").update({ job_details: next }).eq("id", audit.id);
+      }, 600);
+      return next;
+    });
   }
 
   // Job-packet site map: stored in the audit-photos bucket, URL saved on the
@@ -308,6 +326,69 @@ export default function PrepareReport({
         </p>
       </section>
 
+      {/* Job packet: crew/job fields that feed the packet PDF. */}
+      {template === "job_packet" && (
+        <section className="mt-6">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.25em] text-gray-400">
+            Job Packet Details
+          </h2>
+          <p className="mt-1 text-xs text-gray-400">
+            These appear on the packet. Leave any blank to print a fill-in line
+            for the crew.
+          </p>
+
+          <label className="mt-3 block text-xs font-semibold text-gray-500">
+            Scope of Work — client conversations &amp; expectations
+          </label>
+          <AutoTextarea
+            value={jobDetails.scope_of_work ?? ""}
+            onChange={(e) => saveJobDetails({ scope_of_work: e.target.value })}
+            rows={4}
+            placeholder="What the client wants done and why…"
+            className="mt-1 w-full rounded-[5px] border border-etch-soft bg-surface p-3 text-base outline-none focus:border-etch-bright"
+          />
+
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <JobField
+              label="Crew Size"
+              value={jobDetails.crew_size ?? ""}
+              placeholder="e.g. 2"
+              onChange={(v) => saveJobDetails({ crew_size: v })}
+            />
+            <JobField
+              label="Estimated Budget"
+              value={jobDetails.estimated_budget ?? ""}
+              placeholder="e.g. $4,500"
+              onChange={(v) => saveJobDetails({ estimated_budget: v })}
+            />
+            <JobField
+              label="Budgeted Hours"
+              value={jobDetails.budgeted_hours ?? ""}
+              placeholder="e.g. 18 man hours on site"
+              onChange={(v) => saveJobDetails({ budgeted_hours: v })}
+            />
+            <JobField
+              label="Tentative Duration"
+              value={jobDetails.tentative_duration ?? ""}
+              placeholder="e.g. 1.5 days"
+              onChange={(v) => saveJobDetails({ tentative_duration: v })}
+            />
+            <JobField
+              label="Sales Rep"
+              value={jobDetails.sales_rep_name ?? ""}
+              placeholder="Name"
+              onChange={(v) => saveJobDetails({ sales_rep_name: v })}
+            />
+            <JobField
+              label="Sales Rep Phone"
+              value={jobDetails.sales_rep_phone ?? ""}
+              placeholder="Phone #"
+              onChange={(v) => saveJobDetails({ sales_rep_phone: v })}
+            />
+          </div>
+        </section>
+      )}
+
       {/* Job packet: optional site map upload (renders on its own packet page) */}
       {template === "job_packet" && (
         <section className="mt-6">
@@ -422,5 +503,29 @@ function ReadyRow({ done, label }: { done: boolean; label: string }) {
       </span>
       <span className={done ? "" : "text-gray-500"}>{label}</span>
     </li>
+  );
+}
+
+function JobField({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="text-xs font-semibold text-gray-500">{label}</span>
+      <input
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="mt-1 w-full rounded-[5px] border border-etch-soft bg-surface px-3 py-2.5 text-base outline-none focus:border-etch-bright"
+      />
+    </label>
   );
 }

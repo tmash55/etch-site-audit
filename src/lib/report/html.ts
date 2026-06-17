@@ -1,5 +1,6 @@
 import type {
   AuditPhoto,
+  JobDetails,
   Property,
   ReportCopy,
   ReportTemplate,
@@ -24,6 +25,8 @@ export interface ReportData {
   reportDateLabel: string;
   // Optional aerial/site map the PM uploaded; only used by the job packet.
   jobMapUrl?: string | null;
+  // Job-packet-only fields the PM entered (crew, hours, budget, etc.).
+  jobDetails?: JobDetails | null;
 }
 
 export function buildReportHtml(
@@ -153,10 +156,23 @@ function jobPacketPages(d: ReportData): string[] {
 
 function jobPacketCover(d: ReportData): string {
   const p = d.property;
-  // The audit's exec summary is the closest narrative to "client conversations
-  // and expectations"; action items become the scope checklist.
-  const scope = d.copy.executive_summary?.trim();
+  const jd = d.jobDetails ?? {};
+  // PM-entered scope wins; otherwise fall back to the audit's exec summary.
+  const scope = (jd.scope_of_work ?? d.copy.executive_summary ?? "").trim();
   const items = d.copy.improvements?.action_items ?? [];
+
+  // "Label: value" line — prints the entered value, or a blank fill-in rule.
+  const spec = (label: string, value?: string) =>
+    `<div class="jp-spec"><span>${label}</span>${
+      value && value.trim()
+        ? `<strong>${esc(value.trim())}</strong>`
+        : `<i class="jp-blank-inline"></i>`
+    }</div>`;
+
+  const salesRep = [jd.sales_rep_name, jd.sales_rep_phone]
+    .filter((s) => s && s.trim())
+    .map((s) => esc(s!.trim()))
+    .join(" · ");
 
   return `<div class="jp-head">
     <div class="jp-head-left">
@@ -171,6 +187,7 @@ function jobPacketCover(d: ReportData): string {
     <div class="jp-meta-col">
       <div class="jp-line"><span>Production Manager</span><strong>${esc(d.pmName)}</strong></div>
       ${d.pmPhone ? `<div class="jp-line"><span>Phone</span><strong>${esc(d.pmPhone)}</strong></div>` : ""}
+      ${salesRep ? `<div class="jp-line"><span>Sales Rep</span><strong>${salesRep}</strong></div>` : ""}
     </div>
     <div class="jp-meta-col">
       <div class="jp-line"><span>Primary Contact</span><strong>${esc(p.owner_contact_name)}</strong></div>
@@ -194,10 +211,11 @@ function jobPacketCover(d: ReportData): string {
       : ""
   }
 
-  <div class="jp-stats">
-    <div class="jp-stat"><span>Crew Size</span><div class="jp-blank"></div></div>
-    <div class="jp-stat"><span>Budgeted Hours</span><div class="jp-blank"></div></div>
-    <div class="jp-stat"><span>Tentative Duration</span><div class="jp-blank"></div></div>
+  <div class="jp-specs">
+    ${spec("Crew Size", jd.crew_size)}
+    ${spec("Budgeted Hours", jd.budgeted_hours)}
+    ${spec("Tentative Duration", jd.tentative_duration)}
+    ${spec("Estimated Budget", jd.estimated_budget)}
   </div>`;
 }
 
@@ -579,10 +597,11 @@ const CSS = `
   .jp-fill-lines { margin-top: 0.1in; }
   .jp-fill-lines div { border-bottom: 1px solid #cfcfcf; height: 0.32in; }
 
-  .jp-stats { display: flex; gap: 0.35in; margin-top: 0.4in; }
-  .jp-stat { flex: 1; }
-  .jp-stat span { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); }
-  .jp-blank { margin-top: 0.18in; border-bottom: 1.5px solid #bdbdbd; height: 1px; }
+  .jp-specs { margin-top: 0.35in; }
+  .jp-spec { display: flex; align-items: baseline; gap: 10px; font-size: 13px; padding: 6px 0; }
+  .jp-spec span { font-weight: 700; min-width: 1.9in; }
+  .jp-spec strong { font-weight: 500; }
+  .jp-blank-inline { display: inline-block; flex: 1; border-bottom: 1.5px solid #bdbdbd; height: 0.9em; }
 
   .jp-note { font-size: 11px; color: var(--gray); margin: 0.18in 0 0.14in; font-style: italic; }
   .jp-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 0.1in; }
