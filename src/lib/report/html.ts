@@ -392,9 +392,10 @@ function photoGrid(
       .map((p) => {
         const cap = esc(copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? "");
         return `<figure class="photo-card">
-        <img src="${p.storage_url}" alt="" />
-        <figcaption>${cap}</figcaption>
-        ${withComments && cap ? `` : ``}
+        <div class="photo-inner">
+          <img src="${p.storage_url}" alt="" />
+          ${cap ? `<figcaption>${cap}</figcaption>` : ``}
+        </div>
       </figure>`;
       })
       .join("\n")}
@@ -511,7 +512,11 @@ const CSS = `
      line breaks and easier reading. */
   .body-copy { font-size: 12.5px; line-height: 1.75; margin: 0.25in 0 0.3in; max-width: 6in; }
   .photo-grid { display: flex; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: flex-start; }
-  .photo-card { flex: 1; min-width: 0; }
+  .photo-card { flex: 1; min-width: 0; display: flex; }
+  /* Shrink-wrap the image + caption to the photo's rendered width so the
+     caption never runs wider than the image above it. min-content sizing
+     resolves to the image's used width (captions wrap within that edge). */
+  .photo-inner { width: min-content; max-width: 100%; }
   /* Natural orientation: photos render at their own aspect ratio inside
      width/height caps — portrait stays portrait, landscape stays
      landscape, nothing is stretched or cropped. */
@@ -521,6 +526,7 @@ const CSS = `
   .photo-card figcaption {
     margin-top: 7px; font-size: 10.5px; font-weight: 600;
     letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan);
+    overflow-wrap: break-word;
   }
   .section-gap { height: 0.25in; }
 
