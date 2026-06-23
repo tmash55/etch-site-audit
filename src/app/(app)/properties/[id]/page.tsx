@@ -4,6 +4,7 @@ import { currentAuditMonth } from "@/lib/dates";
 import { fetchActivity } from "@/lib/activity";
 import type {
   Audit,
+  PropertyDocument,
   PropertyReminder,
   PropertyVisit,
   Report,
@@ -48,6 +49,7 @@ export default async function PropertyPage({
     visitsRes,
     remindersRes,
     { data: photoRows },
+    documentsRes,
     activity,
   ] = await Promise.all([
     supabase
@@ -76,8 +78,17 @@ export default async function PropertyPage({
       .eq("audits.property_id", id)
       .order("created_at", { ascending: false })
       .limit(120),
+    supabase
+      .from("property_documents")
+      .select("*")
+      .eq("property_id", id)
+      .order("created_at", { ascending: false }),
     fetchActivity(supabase, id),
   ]);
+
+  // Documents are a newer feature; if the table/migration isn't present yet,
+  // degrade gracefully rather than failing the whole property page.
+  const documents = (documentsRes.error ? [] : documentsRes.data ?? []) as PropertyDocument[];
 
   const crmReady = !visitsRes.error && !remindersRes.error;
   const visits = (visitsRes.data ?? []) as PropertyVisit[];
@@ -128,6 +139,7 @@ export default async function PropertyPage({
       pastVisits={pastVisits}
       reminders={reminders}
       photos={photos}
+      documents={documents}
       activity={activity}
       coverCandidates={coverCandidates}
       initialTab={initialTab}

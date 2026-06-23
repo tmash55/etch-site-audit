@@ -76,6 +76,9 @@ export default function AuditCapture({
   );
   const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [auditTitle, setAuditTitle] = useState<string | null>(audit.title);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
   const cameraInput = useRef<HTMLInputElement>(null);
   const libraryInput = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -83,8 +86,19 @@ export default function AuditCapture({
   // Best-effort location of the property, captured once and reused per photo.
   const geo = useRef<{ lat: number; lng: number } | null>(null);
 
-  const title = auditLabel(audit, formatAuditMonth(audit.audit_month));
+  const defaultTitle = `${formatAuditMonth(audit.audit_month)} Site Audit`;
+  const title = auditLabel({ ...audit, title: auditTitle }, formatAuditMonth(audit.audit_month));
   const editing = photos.find((p) => p.id === editingId) ?? null;
+
+  // The audit title defaults to the month name but a PM can rename it (e.g. a
+  // storm check). Clearing it / matching the default reverts to the default.
+  async function saveTitle() {
+    const trimmed = titleDraft.trim();
+    const next = !trimmed || trimmed === defaultTitle ? null : trimmed;
+    setEditingTitle(false);
+    setAuditTitle(next);
+    await supabase.from("audits").update({ title: next }).eq("id", audit.id);
+  }
 
   // Ask for location once on mount; if denied we simply save photos without it.
   useEffect(() => {
@@ -105,6 +119,7 @@ export default function AuditCapture({
     setError(null);
     const list = Array.from(files);
     setUploading((n) => n + list.length);
+    const inserted: AuditPhoto[] = [];
     await Promise.all(
       list.map(async (file) => {
         try {
@@ -132,6 +147,7 @@ export default function AuditCapture({
             .select("*")
             .single();
           if (insErr) throw insErr;
+          inserted.push(row as AuditPhoto);
           setPhotos((prev) => [...prev, row as AuditPhoto]);
         } catch (e) {
           console.error(e);
@@ -141,6 +157,11 @@ export default function AuditCapture({
         }
       })
     );
+    // Prompt the PM to tag the photo they just took — pick a category and add a
+    // caption — instead of leaving it as an untagged "other".
+    if (inserted.length > 0) {
+      setEditingId(inserted[0].id);
+    }
   }
 
   async function setCategory(photo: AuditPhoto, category: PhotoCategory) {
@@ -263,7 +284,31 @@ export default function AuditCapture({
         </Link>
         <ResetAuditButton auditId={audit.id} reload label="Reset" />
       </div>
-      <h1 className="mt-2 text-xl font-extrabold tracking-tight">{title}</h1>
+      {editingTitle ? (
+        <input
+          autoFocus
+          value={titleDraft}
+          onChange={(e) => setTitleDraft(e.target.value)}
+          onBlur={saveTitle}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          placeholder={defaultTitle}
+          className="mt-2 w-full rounded-[5px] border border-etch-soft bg-surface px-2.5 py-1.5 text-xl font-extrabold tracking-tight outline-none focus:border-etch-bright"
+        />
+      ) : (
+        <button
+          onClick={() => {
+            setTitleDraft(auditTitle ?? defaultTitle);
+            setEditingTitle(true);
+          }}
+          aria-label="Edit audit title"
+          className="mt-2 flex items-center gap-2 text-left"
+        >
+          <h1 className="text-xl font-extrabold tracking-tight">{title}</h1>
+          <EditIcon className="h-4 w-4 shrink-0 text-gray-400" />
+        </button>
+      )}
 
       {/* Readiness at a glance */}
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -321,7 +366,7 @@ export default function AuditCapture({
           </button>
         ) : (
           <div className="grid grid-cols-3 gap-2">
-            {photos.map((photo, photoIndex) => (
+            {photos.map((photo) => (
               <button
                 key={photo.id}
                 onClick={() => setEditingId(photo.id)}
@@ -340,11 +385,6 @@ export default function AuditCapture({
                 {photo.caption && (
                   <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3 text-left text-[10px] font-medium text-white">
                     {photo.caption}
-                  </span>
-                )}
-                {photoIndex === 0 && (
-                  <span className="absolute right-1.5 top-1.5 rounded bg-black/55 px-1 text-[9px] font-bold uppercase tracking-wide text-white">
-                    Cover
                   </span>
                 )}
               </button>
@@ -452,7 +492,10 @@ export default function AuditCapture({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-gray-400">
+              How does this look?
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               {CATEGORIES.map((c) => (
                 <button
                   key={c}

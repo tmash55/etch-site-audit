@@ -98,14 +98,18 @@ export interface Audit {
   submitted_at: string | null;
   approved_at: string | null;
   sent_at: string | null;
+  // The date the audit/report was completed. Null falls back to "today" at PDF
+  // build time; a PM can override it on the review screen.
+  report_date: string | null;
 }
 
-/** Display label for an audit: its custom title, else "<Month> Site Audit". */
+/** Display label for an audit: its custom title (set on any audit type), else
+ *  the default "<Month> Site Audit". */
 export function auditLabel(
   audit: Pick<Audit, "audit_type" | "title" | "audit_month">,
   monthLabel: string
 ): string {
-  if (audit.audit_type === "custom" && audit.title) return audit.title;
+  if (audit.title?.trim()) return audit.title.trim();
   return `${monthLabel} Site Audit`;
 }
 
@@ -232,6 +236,50 @@ export const PHOTO_CATEGORY_LABELS: Record<PhotoCategory, string> = {
   upsell: "Enhancement",
   other: "Other",
 };
+
+export type DocumentType =
+  | "contract"
+  | "proposal"
+  | "invoice"
+  | "site_map"
+  | "permit"
+  | "photo"
+  | "other";
+
+export const DOCUMENT_TYPES: DocumentType[] = [
+  "contract",
+  "proposal",
+  "invoice",
+  "site_map",
+  "permit",
+  "photo",
+  "other",
+];
+
+export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  contract: "Contract",
+  proposal: "Proposal",
+  invoice: "Invoice",
+  site_map: "Site Map",
+  permit: "Permit",
+  photo: "Photo",
+  other: "Other",
+};
+
+/** A file a PM uploads against a property — contracts, proposals, permits, etc. */
+export interface PropertyDocument {
+  id: string;
+  property_id: string;
+  uploaded_by: string | null;
+  title: string;
+  doc_type: DocumentType;
+  file_name: string | null;
+  storage_path: string;
+  storage_url: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  created_at: string;
+}
 
 export const AUDIT_STATUS_LABELS: Record<AuditStatus, string> = {
   draft: "In Progress",

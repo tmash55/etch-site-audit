@@ -14,6 +14,8 @@ import ResetAuditButton from "@/components/audit/ResetAuditButton";
 import type { PropertyTab } from "./PropertyTabs";
 import {
   EditIcon,
+  EllipsisIcon,
+  FileIcon,
   MailIcon,
   MapPinIcon,
   PhoneIcon,
@@ -79,6 +81,7 @@ export default function PropertyActionHub({
   onTab,
   onStartVisit,
   onEndVisit,
+  onUploadDocument,
 }: {
   property: Property;
   monthlyAudit: Audit | null;
@@ -91,8 +94,10 @@ export default function PropertyActionHub({
   onTab: (t: PropertyTab) => void;
   onStartVisit: () => void;
   onEndVisit: () => void;
+  onUploadDocument: () => void;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const action = primaryAction(monthlyAudit, latestReportUrl);
   const badge = STATUS_BADGE[monthlyAudit?.status ?? "none"];
   const isExternalReport = action.href?.startsWith("http");
@@ -107,13 +112,52 @@ export default function PropertyActionHub({
         <Link href="/" className="text-sm font-semibold text-etch-mid">
           ← Properties
         </Link>
-        <Link
-          href={`/properties/${property.id}/edit`}
-          aria-label="Edit property details"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-etch-soft text-gray-500 transition-transform active:scale-[0.95]"
-        >
-          <EditIcon className="h-4 w-4" />
-        </Link>
+        <div className="relative">
+          <button
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Property actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-etch-soft text-gray-500 transition-transform active:scale-[0.95]"
+          >
+            <EllipsisIcon className="h-4 w-4" />
+          </button>
+          {menuOpen && (
+            <>
+              {/* Invisible backdrop closes the menu on outside tap. */}
+              <button
+                aria-label="Close menu"
+                onClick={() => setMenuOpen(false)}
+                className="fixed inset-0 z-40 cursor-default"
+              />
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-1.5 w-52 overflow-hidden rounded-xl border border-etch-soft bg-surface py-1 shadow-xl"
+              >
+                <Link
+                  href={`/properties/${property.id}/edit`}
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-etch-soft/60"
+                >
+                  <EditIcon className="h-4 w-4 text-gray-400" />
+                  Edit details
+                </Link>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onUploadDocument();
+                  }}
+                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-etch-soft/60"
+                >
+                  <FileIcon className="h-4 w-4 text-gray-400" />
+                  Upload document
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Identity */}
