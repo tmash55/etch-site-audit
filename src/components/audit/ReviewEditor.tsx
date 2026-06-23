@@ -37,6 +37,14 @@ const CATEGORIES: PhotoCategory[] = [
   "other",
 ];
 
+// Sections that can be regenerated independently (mirrors the API + AI lib).
+type RegenSection =
+  | "executive_summary"
+  | "looks_good"
+  | "improvements"
+  | "enhancements"
+  | "email_body";
+
 // Revealed once Google sign-in is configured (see login page note).
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED === "true";
 
@@ -61,6 +69,10 @@ export default function ReviewEditor({
   const supabase = createClient();
   const [copy, setCopy] = useState<ReportCopy>(report.generated_copy_json!);
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
+  // Completion date shown on the report. Defaults to today; editable here and
+  // persisted on the audit so the PDF builder uses it.
+  const todayYmd = new Date().toLocaleDateString("en-CA");
+  const [reportDate, setReportDate] = useState(audit.report_date ?? todayYmd);
   const [busy, setBusy] = useState<string | null>(null);
   const [rotating, setRotating] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
@@ -86,6 +98,14 @@ export default function ReviewEditor({
 
   function patchCopy(patch: Partial<ReportCopy>) {
     setCopy((prev) => ({ ...prev, ...patch }));
+  }
+
+  async function saveReportDate(value: string) {
+    setReportDate(value);
+    await supabase
+      .from("audits")
+      .update({ report_date: value || null })
+      .eq("id", audit.id);
   }
 
   async function saveDraft(): Promise<boolean> {
@@ -136,6 +156,27 @@ export default function ReviewEditor({
       window.location.reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Regeneration failed.");
+      setBusy(null);
+    }
+  }
+
+  // Regenerate just one section's copy from the same notes/photos, merging the
+  // result into the current draft so the PM's other edits are preserved.
+  async function regenerateSection(section: RegenSection) {
+    setBusy(`regen:${section}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/audits/${audit.id}/regenerate-section`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ section }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Regeneration failed.");
+      patchCopy(body.section as Partial<ReportCopy>);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Regeneration failed.");
+    } finally {
       setBusy(null);
     }
   }
@@ -382,7 +423,28 @@ export default function ReviewEditor({
       {/* ---- The report, fully editable ---- */}
 
       <section className="mt-6">
-        <label className={sectionLabel}>Executive Summary</label>
+        <label className={sectionLabel}>Report Date</label>
+        <input
+          type="date"
+          value={reportDate}
+          disabled={isSent}
+          onChange={(e) => saveReportDate(e.target.value)}
+          className="mt-1.5 block w-full rounded-[5px] border border-etch-soft bg-surface p-3 text-sm outline-none focus:border-etch-bright disabled:opacity-60 sm:w-auto"
+        />
+        <p className="mt-1 text-xs text-gray-400">
+          Shown as the completion date on the report.
+        </p>
+      </section>
+
+      <section className="mt-6">
+        <div className="flex items-center justify-between gap-2">
+          <label className={sectionLabel}>Executive Summary</label>
+          <RegenButton
+            loading={busy === "regen:executive_summary"}
+            disabled={!!busy || isSent}
+            onClick={() => regenerateSection("executive_summary")}
+          />
+        </div>
         <AutoTextarea
           value={copy.executive_summary}
           onChange={(e) => patchCopy({ executive_summary: e.target.value })}
@@ -414,16 +476,23 @@ export default function ReviewEditor({
       <section className="mt-6 space-y-5 rounded-2xl border border-etch-soft p-4">
         {/* What Looks Good */}
         <div>
-          <input
-            value={copy.looks_good.heading}
-            onChange={(e) =>
-              patchCopy({
-                looks_good: { ...copy.looks_good, heading: e.target.value },
-              })
-            }
-            placeholder="What Looks Good"
-            className="w-full bg-transparent text-base font-bold tracking-tight outline-none"
-          />
+          <div className="flex items-center gap-2">
+            <input
+              value={copy.looks_good.heading}
+              onChange={(e) =>
+                patchCopy({
+                  looks_good: { ...copy.looks_good, heading: e.target.value },
+                })
+              }
+              placeholder="What Looks Good"
+              className="min-w-0 flex-1 bg-transparent text-base font-bold tracking-tight outline-none"
+            />
+            <RegenButton
+              loading={busy === "regen:looks_good"}
+              disabled={!!busy || isSent}
+              onClick={() => regenerateSection("looks_good")}
+            />
+          </div>
           <AutoTextarea
             value={copy.looks_good.body}
             onChange={(e) =>
@@ -438,16 +507,26 @@ export default function ReviewEditor({
 
         {/* Opportunities for Improvement */}
         <div>
-          <input
-            value={copy.improvements.heading}
-            onChange={(e) =>
-              patchCopy({
-                improvements: { ...copy.improvements, heading: e.target.value },
-              })
-            }
-            placeholder="Opportunities for Improvement"
-            className="w-full bg-transparent text-base font-bold tracking-tight outline-none"
-          />
+          <div className="flex items-center gap-2">
+            <input
+              value={copy.improvements.heading}
+              onChange={(e) =>
+                patchCopy({
+                  improvements: {
+                    ...copy.improvements,
+                    heading: e.target.value,
+                  },
+                })
+              }
+              placeholder="Opportunities for Improvement"
+              className="min-w-0 flex-1 bg-transparent text-base font-bold tracking-tight outline-none"
+            />
+            <RegenButton
+              loading={busy === "regen:improvements"}
+              disabled={!!busy || isSent}
+              onClick={() => regenerateSection("improvements")}
+            />
+          </div>
           <AutoTextarea
             value={copy.improvements.body}
             onChange={(e) =>
@@ -481,7 +560,14 @@ export default function ReviewEditor({
         {/* Enhancement Recommendations */}
         {copy.enhancements && (
           <div>
-            <label className={sectionLabel}>Enhancement Recommendations</label>
+            <div className="flex items-center justify-between gap-2">
+              <label className={sectionLabel}>Enhancement Recommendations</label>
+              <RegenButton
+                loading={busy === "regen:enhancements"}
+                disabled={!!busy || isSent}
+                onClick={() => regenerateSection("enhancements")}
+              />
+            </div>
             <AutoTextarea
               value={copy.enhancements.body}
               onChange={(e) =>
@@ -670,7 +756,14 @@ export default function ReviewEditor({
 
       {/* Email to the primary contact */}
       <section className="mt-6">
-        <label className={sectionLabel}>Email to Primary Contact</label>
+        <div className="flex items-center justify-between gap-2">
+          <label className={sectionLabel}>Email to Primary Contact</label>
+          <RegenButton
+            loading={busy === "regen:email_body"}
+            disabled={!!busy || isSent}
+            onClick={() => regenerateSection("email_body")}
+          />
+        </div>
         <AutoTextarea
           value={copy.email_body}
           onChange={(e) => patchCopy({ email_body: e.target.value })}
@@ -852,5 +945,32 @@ export default function ReviewEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/** Small per-section "Regenerate" control used beside each report heading. */
+function RegenButton({
+  loading,
+  disabled,
+  onClick,
+}: {
+  loading: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      title="Regenerate this section"
+      className="flex shrink-0 items-center gap-1 rounded-full border border-etch-soft px-2.5 py-1 text-[11px] font-bold text-etch-mid transition-transform active:scale-[0.95] disabled:opacity-40"
+    >
+      {loading ? (
+        <span className="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-etch-mid" />
+      ) : (
+        <RefreshIcon className="h-3 w-3" />
+      )}
+      Regenerate
+    </button>
   );
 }

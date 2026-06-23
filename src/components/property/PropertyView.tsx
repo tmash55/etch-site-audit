@@ -8,6 +8,7 @@ import {
   AUDIT_STATUS_LABELS,
   type Audit,
   type Property,
+  type PropertyDocument,
   type PropertyReminder,
   type PropertyVisit,
   type Report,
@@ -17,6 +18,7 @@ import type { ActivityEntry } from "@/lib/activity";
 import PropertyActionHub from "./PropertyActionHub";
 import PropertyTabs, { type PropertyTab } from "./PropertyTabs";
 import PropertyReportsPanel from "./PropertyReportsPanel";
+import DocumentUploadModal from "./DocumentUploadModal";
 import PropertyPhotosPanel, { type PropertyPhoto } from "./PropertyPhotosPanel";
 import VisitTracker from "@/components/VisitTracker";
 import PropertyMeta from "@/components/PropertyMeta";
@@ -40,6 +42,7 @@ export default function PropertyView({
   pastVisits,
   reminders,
   photos,
+  documents: initialDocuments,
   activity,
   coverCandidates,
   initialTab,
@@ -56,6 +59,7 @@ export default function PropertyView({
   pastVisits: PropertyVisit[];
   reminders: PropertyReminder[];
   photos: PropertyPhoto[];
+  documents: PropertyDocument[];
   activity: ActivityEntry[];
   coverCandidates: string[];
   initialTab: PropertyTab;
@@ -63,6 +67,9 @@ export default function PropertyView({
   const router = useRouter();
   const supabase = createClient();
   const [tab, setTab] = useState<PropertyTab>(initialTab);
+  const [documents, setDocuments] =
+    useState<PropertyDocument[]>(initialDocuments);
+  const [uploadOpen, setUploadOpen] = useState(false);
   // Visit timer state lives here so the header and the Visits panel stay in
   // sync — start/stop is reachable from either.
   const [visit, setVisit] = useState<PropertyVisit | null>(activeVisit);
@@ -143,6 +150,23 @@ export default function PropertyView({
     }
   }
 
+  async function deleteDocument(id: string) {
+    const doc = documents.find((d) => d.id === id);
+    if (!doc) return;
+    setDocuments((prev) => prev.filter((d) => d.id !== id));
+    try {
+      await supabase.from("property_documents").delete().eq("id", id);
+      await supabase.storage
+        .from("property-documents")
+        .remove([doc.storage_path]);
+    } catch (e) {
+      console.error("Failed to delete document", e);
+      // Restore the row so the UI reflects reality if the delete failed.
+      setDocuments((prev) => [doc, ...prev]);
+      alert("Couldn't delete the document. Please try again.");
+    }
+  }
+
   return (
     <div>
       <PropertyActionHub
@@ -157,6 +181,7 @@ export default function PropertyView({
         onTab={setTab}
         onStartVisit={startVisit}
         onEndVisit={endVisit}
+        onUploadDocument={() => setUploadOpen(true)}
       />
 
       <PropertyTabs tab={tab} onTab={setTab} />
@@ -259,7 +284,14 @@ export default function PropertyView({
 
         {tab === "photos" && <PropertyPhotosPanel photos={photos} />}
 
-        {tab === "reports" && <PropertyReportsPanel audits={auditsWithReports} />}
+        {tab === "reports" && (
+          <PropertyReportsPanel
+            audits={auditsWithReports}
+            documents={documents}
+            onUpload={() => setUploadOpen(true)}
+            onDeleteDocument={deleteDocument}
+          />
+        )}
 
         {tab === "activity" &&
           (activity.length === 0 ? (
@@ -271,6 +303,14 @@ export default function PropertyView({
           ))}
       </div>
 
+      {uploadOpen && (
+        <DocumentUploadModal
+          propertyId={property.id}
+          userId={userId}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={(doc) => setDocuments((prev) => [doc, ...prev])}
+        />
+      )}
     </div>
   );
 }

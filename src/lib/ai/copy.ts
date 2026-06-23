@@ -61,6 +61,29 @@ const ReportCopySchema = z.object({
 
 export type GeneratedCopy = z.infer<typeof ReportCopySchema>;
 
+// Per-section schemas so a PM can regenerate one section at a time without
+// disturbing the rest of their edits. Each reuses the matching field from the
+// full report schema.
+const SECTION_SCHEMAS = {
+  executive_summary: z.object({
+    executive_summary: ReportCopySchema.shape.executive_summary,
+  }),
+  looks_good: z.object({ looks_good: ReportCopySchema.shape.looks_good }),
+  improvements: z.object({ improvements: ReportCopySchema.shape.improvements }),
+  enhancements: z.object({ enhancements: ReportCopySchema.shape.enhancements }),
+  email_body: z.object({ email_body: ReportCopySchema.shape.email_body }),
+} as const;
+
+export type RegenerableSection = keyof typeof SECTION_SCHEMAS;
+
+const SECTION_LABELS: Record<RegenerableSection, string> = {
+  executive_summary: "executive summary",
+  looks_good: "what looks good",
+  improvements: "opportunities for improvement (including the action items)",
+  enhancements: "enhancement recommendations",
+  email_body: "email to the primary contact",
+};
+
 /** Raised when every model we try is overloaded (HTTP 529) or erroring (5xx).
  *  The route turns this into a 503 so the client shows a "try again" message
  *  rather than a generic failure. */
@@ -94,16 +117,7 @@ Hard rules:
 - recommended_next_step is the single strongest sales opportunity, framed around immediate visual impact and value to the property.
 - When the PM has logged structured findings, treat them as the backbone of the report: issues belong in the improvements section and opportunities in enhancements. Reference findings faithfully and never add details beyond what each finding states.`;
 
-export async function generateReportCopy({
-  property,
-  note,
-  photos,
-  findings = [],
-  pmName,
-  auditMonthLabel,
-  auditTitle,
-  template,
-}: {
+type ReportInputs = {
   property: Property;
   note: AuditNote;
   photos: AuditPhoto[];
@@ -112,11 +126,20 @@ export async function generateReportCopy({
   auditMonthLabel: string;
   auditTitle?: string;
   template?: string;
-}): Promise<GeneratedCopy> {
-  // maxRetries (default 2) covers transient 429/5xx/529 with exponential
-  // backoff. Bumped to 4 so a brief overload spike doesn't exhaust retries.
-  const client = new Anthropic({ maxRetries: 4 });
+};
 
+/** Builds the user content (text + photo images) shared by full-report
+ *  generation and single-section regeneration. */
+function buildReportContent({
+  property,
+  note,
+  photos,
+  findings = [],
+  pmName,
+  auditMonthLabel,
+  auditTitle,
+  template,
+}: ReportInputs): Anthropic.ContentBlockParam[] {
   const notesParts = [
     note.transcript ? `Voice note transcript:\n${note.transcript}` : null,
     note.raw_text ? `Typed notes:\n${note.raw_text}` : null,
@@ -184,6 +207,16 @@ The PM took ${photos.length} photos, listed below with their IDs and categories.
     });
   }
 
+  return content;
+}
+
+/** Runs the model with structured output, falling back across MODELS on
+ *  capacity errors and raising AIBusyError when every model is overloaded. */
+async function parseWithFallback<T>(
+  client: Anthropic,
+  schema: z.ZodType<T>,
+  content: Anthropic.ContentBlockParam[]
+): Promise<T> {
   let lastBusyError: unknown;
   for (const model of MODELS) {
     try {
@@ -193,7 +226,7 @@ The PM took ${photos.length} photos, listed below with their IDs and categories.
         thinking: { type: "adaptive" },
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content }],
-        output_config: { format: zodOutputFormat(ReportCopySchema) },
+        output_config: { format: zodOutputFormat(schema) },
       });
 
       if (!response.parsed_output) {
@@ -220,5 +253,35 @@ The PM took ${photos.length} photos, listed below with their IDs and categories.
     `All models overloaded after retries: ${
       lastBusyError instanceof Error ? lastBusyError.message : "unknown"
     }`
+  );
+}
+
+export async function generateReportCopy(
+  inputs: ReportInputs
+): Promise<GeneratedCopy> {
+  // maxRetries (default 2) covers transient 429/5xx/529 with exponential
+  // backoff. Bumped to 4 so a brief overload spike doesn't exhaust retries.
+  const client = new Anthropic({ maxRetries: 4 });
+  const content = buildReportContent(inputs);
+  return parseWithFallback(client, ReportCopySchema, content);
+}
+
+/** Rewrites a single report section from the same source material, so a PM can
+ *  refresh just one part without losing edits elsewhere. Returns a partial copy
+ *  object containing only the regenerated section. */
+export async function regenerateReportSection(
+  inputs: ReportInputs,
+  section: RegenerableSection
+): Promise<Partial<GeneratedCopy>> {
+  const client = new Anthropic({ maxRetries: 4 });
+  const content = buildReportContent(inputs);
+  content.push({
+    type: "text",
+    text: `Now rewrite ONLY the "${SECTION_LABELS[section]}" section of the report. Keep the same tone and stay consistent with the rest of the report, but produce a fresh take grounded in the notes, findings, and photos above. Return just that section.`,
+  });
+  return parseWithFallback(
+    client,
+    SECTION_SCHEMAS[section] as z.ZodType<Partial<GeneratedCopy>>,
+    content
   );
 }

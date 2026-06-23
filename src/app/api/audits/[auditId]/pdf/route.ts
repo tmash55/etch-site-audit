@@ -63,7 +63,8 @@ export async function POST(
     pmName: pm?.name ?? "Project Manager",
     pmPhone: pm?.phone ?? null,
     auditMonthLabel: formatAuditMonth(audit.audit_month),
-    reportDateLabel: formatDate(new Date().toISOString()),
+    // PM-set completion date wins; otherwise default to today.
+    reportDateLabel: formatDate(audit.report_date ?? new Date().toISOString()),
     jobMapUrl: audit.job_map_url ?? null,
     jobDetails: audit.job_details ?? null,
   });

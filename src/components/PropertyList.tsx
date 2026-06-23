@@ -502,6 +502,7 @@ export default function PropertyList({
               <Fragment key={group}>
                 {items.map((p) => {
                   const tags = tagsFor(p.id);
+                  const photo = photoByProperty[p.id];
                   const isSelected = selected.has(p.id);
                   return (
                     <tr
@@ -523,11 +524,18 @@ export default function PropertyList({
                         >
                           {selectMode ? (
                             <SelectCircle on={isSelected} />
-                          ) : (
-                            <span
-                              className={`h-2.5 w-2.5 shrink-0 rounded-full ${GROUP_DOT[group]}`}
-                              aria-hidden
+                          ) : photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={photo}
+                              alt=""
+                              loading="lazy"
+                              className="h-8 w-8 shrink-0 rounded-lg object-cover"
                             />
+                          ) : (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-etch-bright/15 text-xs font-extrabold text-etch-mid">
+                              {p.name.charAt(0)}
+                            </span>
                           )}
                           {p.name}
                         </Link>
