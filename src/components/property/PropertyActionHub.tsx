@@ -76,7 +76,6 @@ export default function PropertyActionHub({
   monthLabel,
   coverCandidates,
   tags,
-  openFollowUps,
   activeVisit,
   onTab,
   onStartVisit,
@@ -89,7 +88,6 @@ export default function PropertyActionHub({
   monthLabel: string;
   coverCandidates: string[];
   tags: string[];
-  openFollowUps: number;
   activeVisit: PropertyVisit | null;
   onTab: (t: PropertyTab) => void;
   onStartVisit: () => void;
@@ -304,18 +302,6 @@ export default function PropertyActionHub({
           <span className="text-[10px] font-bold">Activity</span>
         </button>
       </div>
-
-      {/* Open follow-ups — an actionable nudge */}
-      {openFollowUps > 0 && (
-        <div className="mt-3 flex justify-center">
-          <button
-            onClick={() => onTab("notes")}
-            className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800"
-          >
-            {openFollowUps} follow-up{openFollowUps > 1 ? "s" : ""} due
-          </button>
-        </div>
-      )}
 
       {/* Custom audit popup */}
       {customOpen && (

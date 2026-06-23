@@ -5,7 +5,6 @@ import { fetchActivity } from "@/lib/activity";
 import type {
   Audit,
   PropertyDocument,
-  PropertyReminder,
   PropertyVisit,
   Report,
   Tag,
@@ -92,7 +91,6 @@ export default async function PropertyPage({
 
   const crmReady = !visitsRes.error && !remindersRes.error;
   const visits = (visitsRes.data ?? []) as PropertyVisit[];
-  const reminders = (remindersRes.data ?? []) as PropertyReminder[];
   const activeVisit =
     visits.find((v) => v.ended_at === null && v.user_id === user.id) ?? null;
   const pastVisits = visits.filter((v) => v.ended_at !== null);
@@ -137,7 +135,6 @@ export default async function PropertyPage({
       allTags={allTags ?? []}
       activeVisit={activeVisit}
       pastVisits={pastVisits}
-      reminders={reminders}
       photos={photos}
       documents={documents}
       activity={activity}

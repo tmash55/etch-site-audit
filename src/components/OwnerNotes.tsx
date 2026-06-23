@@ -13,7 +13,7 @@ const FIELDS = [
   },
   {
     key: "opportunity_notes" as const,
-    label: "Opportunities",
+    label: "Enhancement Opportunities",
     placeholder:
       "Lighting package for the entry, drip conversion, back patio expansion next spring…",
   },
