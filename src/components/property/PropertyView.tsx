@@ -9,7 +9,6 @@ import {
   type Audit,
   type Property,
   type PropertyDocument,
-  type PropertyReminder,
   type PropertyVisit,
   type Report,
   type Tag,
@@ -23,7 +22,6 @@ import PropertyPhotosPanel, { type PropertyPhoto } from "./PropertyPhotosPanel";
 import VisitTracker from "@/components/VisitTracker";
 import PropertyMeta from "@/components/PropertyMeta";
 import OwnerNotes from "@/components/OwnerNotes";
-import Reminders from "@/components/Reminders";
 import ScheduleAudit from "@/components/ScheduleAudit";
 import ActivityFeed from "@/components/ActivityFeed";
 
@@ -40,7 +38,6 @@ export default function PropertyView({
   allTags,
   activeVisit,
   pastVisits,
-  reminders,
   photos,
   documents: initialDocuments,
   activity,
@@ -57,7 +54,6 @@ export default function PropertyView({
   allTags: Tag[];
   activeVisit: PropertyVisit | null;
   pastVisits: PropertyVisit[];
-  reminders: PropertyReminder[];
   photos: PropertyPhoto[];
   documents: PropertyDocument[];
   activity: ActivityEntry[];
@@ -78,7 +74,6 @@ export default function PropertyView({
   const month = formatAuditMonth(
     monthlyAudit?.audit_month ?? new Date().toISOString().slice(0, 7) + "-01"
   );
-  const openFollowUps = reminders.filter((r) => !r.done_at).length;
 
   async function startVisit() {
     if (visit || visitBusy) {
@@ -176,7 +171,6 @@ export default function PropertyView({
         monthLabel={month}
         coverCandidates={coverCandidates}
         tags={tags.map((t) => t.name)}
-        openFollowUps={openFollowUps}
         activeVisit={visit}
         onTab={setTab}
         onStartVisit={startVisit}
@@ -271,11 +265,6 @@ export default function PropertyView({
                     owner_interests: property.owner_interests ?? null,
                     opportunity_notes: property.opportunity_notes ?? null,
                   }}
-                />
-                <Reminders
-                  propertyId={property.id}
-                  userId={userId}
-                  initialReminders={reminders}
                 />
               </>
             )}

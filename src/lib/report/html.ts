@@ -63,8 +63,9 @@ ${pages
 /* ------------------------------------------------------------------ */
 
 function standardPages(d: ReportData): string[] {
-  const good = byCategory(d.photos, ["looks_good"]).slice(0, 2);
-  const improve = byCategory(d.photos, ["needs_improvement", "upsell"]).slice(0, 2);
+  // Each of these sections gets its own page, so allow up to 4 photos (2×2).
+  const good = byCategory(d.photos, ["looks_good"]).slice(0, 4);
+  const improve = byCategory(d.photos, ["needs_improvement", "upsell"]).slice(0, 4);
 
   return [
     coverPage(d, "standard"),
@@ -84,9 +85,11 @@ function standardPages(d: ReportData): string[] {
 }
 
 function quarterlyPages(d: ReportData): string[] {
+  // Highlights + Observations share one page here, so keep those to 2 each;
+  // the Enhancement page stands alone and can take up to 4.
   const good = byCategory(d.photos, ["looks_good"]).slice(0, 2);
   const improve = byCategory(d.photos, ["needs_improvement"]).slice(0, 2);
-  const upsell = byCategory(d.photos, ["upsell"]).slice(0, 2);
+  const upsell = byCategory(d.photos, ["upsell"]).slice(0, 4);
   const c = d.copy;
 
   const highlightBullets = c.highlight_bullets?.length
@@ -387,8 +390,13 @@ function photoGrid(
   withComments = false
 ): string {
   if (!photos.length) return "";
-  return `<div class="photo-grid">
-    ${photos
+  // Cap at 4 and lay out responsively: 1 large, 2 side-by-side, 3-4 in a 2×2
+  // grid. The pg-N class drives the sizing so a lone photo isn't tiny and a
+  // full page of four stays proportioned (never stretched).
+  const shots = photos.slice(0, 4);
+  const n = shots.length;
+  return `<div class="photo-grid pg-${n}">
+    ${shots
       .map((p) => {
         const cap = esc(copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? "");
         return `<figure class="photo-card">
@@ -511,22 +519,42 @@ const CSS = `
   /* Cap the measure so paragraphs don't run the full page width — cleaner
      line breaks and easier reading. */
   .body-copy { font-size: 12.5px; line-height: 1.75; margin: 0.25in 0 0.3in; max-width: 6in; }
-  .photo-grid { display: flex; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: flex-start; }
-  .photo-card { flex: 1; min-width: 0; display: flex; }
-  /* Shrink-wrap the image + caption to the photo's rendered width so the
-     caption never runs wider than the image above it. min-content sizing
-     resolves to the image's used width (captions wrap within that edge). */
-  .photo-inner { width: min-content; max-width: 100%; }
-  /* Natural orientation: photos render at their own aspect ratio inside
-     width/height caps — portrait stays portrait, landscape stays
-     landscape, nothing is stretched or cropped. */
-  .photo-card img {
-    max-width: 100%; max-height: 2.9in; width: auto; height: auto; display: block;
+
+  /* Responsive photo layout — sizing scales to the photo count so one image
+     fills the space and four sit in a clean 2×2, never squeezed or stretched. */
+  .photo-grid { display: grid; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: start; }
+  .photo-grid.pg-1 { grid-template-columns: 1fr; }
+  .photo-grid.pg-2,
+  .photo-grid.pg-3,
+  .photo-grid.pg-4 { grid-template-columns: 1fr 1fr; }
+  .photo-card { min-width: 0; display: flex; flex-direction: column; }
+
+  /* 1–2 photos keep their natural aspect ratio (no crop), just bigger caps so a
+     single photo isn't tiny. Shrink-wrap the caption to the image width. */
+  .photo-grid.pg-1 .photo-card,
+  .photo-grid.pg-2 .photo-card { align-items: center; }
+  .photo-grid.pg-1 .photo-inner,
+  .photo-grid.pg-2 .photo-inner { width: min-content; max-width: 100%; }
+  .photo-grid.pg-1 .photo-card img {
+    max-width: 100%; max-height: 5.2in; width: auto; height: auto; display: block;
   }
+  .photo-grid.pg-2 .photo-card img {
+    max-width: 100%; max-height: 3.5in; width: auto; height: auto; display: block;
+  }
+
+  /* 3–4 photos use uniform 2×2 cells (object-fit: cover preserves aspect ratio
+     — fills the cell without distorting). */
+  .photo-grid.pg-3 .photo-inner,
+  .photo-grid.pg-4 .photo-inner { width: 100%; }
+  .photo-grid.pg-3 .photo-card img,
+  .photo-grid.pg-4 .photo-card img {
+    width: 100%; height: 2.75in; object-fit: cover; display: block; border-radius: 4px;
+  }
+
   .photo-card figcaption {
     margin-top: 7px; font-size: 10.5px; font-weight: 600;
     letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan);
-    overflow-wrap: break-word;
+    overflow-wrap: break-word; align-self: start;
   }
   .section-gap { height: 0.25in; }
 

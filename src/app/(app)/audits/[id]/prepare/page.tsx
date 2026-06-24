@@ -1,12 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
 import ReportWorkspace from "@/components/audit/ReportWorkspace";
-import type {
-  AuditFinding,
-  AuditNote,
-  AuditPhoto,
-  Report,
-} from "@/lib/types";
+import type { AuditNote, AuditPhoto, Report } from "@/lib/types";
 
 export default async function PreparePage({
   params,
@@ -27,7 +22,6 @@ export default async function PreparePage({
   const [
     { data: photos },
     { data: note },
-    { data: findingRows },
     { data: report },
     { count: totalProperties },
     { count: sentAudits },
@@ -39,12 +33,6 @@ export default async function PreparePage({
       .order("sort_order")
       .order("created_at"),
     supabase.from("audit_notes").select("*").eq("audit_id", id).maybeSingle(),
-    supabase
-      .from("audit_findings")
-      .select("*, audit_finding_photos(photo_id)")
-      .eq("audit_id", id)
-      .order("sort_order")
-      .order("created_at"),
     supabase
       .from("reports")
       .select("*")
@@ -63,19 +51,6 @@ export default async function PreparePage({
       .eq("status", "sent"),
   ]);
 
-  const findings: AuditFinding[] = (findingRows ?? []).map(
-    (f: AuditFinding & { audit_finding_photos: { photo_id: string }[] }) => ({
-      id: f.id,
-      audit_id: f.audit_id,
-      kind: f.kind,
-      title: f.title,
-      detail: f.detail,
-      sort_order: f.sort_order,
-      created_at: f.created_at,
-      photo_ids: (f.audit_finding_photos ?? []).map((x) => x.photo_id),
-    })
-  );
-
   // Only treat a report as "generated" once it has copy — matches the old
   // review page's guard so a half-created row doesn't show an empty editor.
   const generatedReport =
@@ -89,7 +64,6 @@ export default async function PreparePage({
       property={audit.properties}
       photos={(photos ?? []) as AuditPhoto[]}
       note={(note ?? null) as AuditNote | null}
-      findings={findings}
       report={generatedReport}
       monthlyProgress={{ sent: sentAudits ?? 0, total: totalProperties ?? 0 }}
     />

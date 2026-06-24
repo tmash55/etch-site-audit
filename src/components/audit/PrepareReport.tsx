@@ -11,7 +11,6 @@ import {
   REPORT_TEMPLATES,
   auditLabel,
   type Audit,
-  type AuditFinding,
   type AuditNote,
   type AuditPhoto,
   type JobDetails,
@@ -21,7 +20,6 @@ import {
 } from "@/lib/types";
 import PhotoLightbox from "@/components/PhotoLightbox";
 import AutoTextarea from "@/components/AutoTextarea";
-import FindingsEditor from "./FindingsEditor";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -48,7 +46,6 @@ export default function PrepareReport({
   property,
   photos,
   note,
-  findings,
   embedded = false,
   hasReport = false,
 }: {
@@ -56,7 +53,6 @@ export default function PrepareReport({
   property: Property;
   photos: AuditPhoto[];
   note: AuditNote | null;
-  findings: AuditFinding[];
   // When embedded in the combined report workspace, this component drops its
   // own page header and fixed Generate bar — the workspace owns the header and
   // generating reveals the review section in-place instead of navigating.
@@ -295,12 +291,6 @@ export default function PrepareReport({
           )}
         </section>
       )}
-
-      <FindingsEditor
-        auditId={audit.id}
-        photos={photos}
-        initialFindings={findings}
-      />
 
       {/* Template picker */}
       <section className="mt-6">

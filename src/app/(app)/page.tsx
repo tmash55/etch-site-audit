@@ -202,6 +202,15 @@ export default async function DashboardPage() {
 
   const firstName = profile?.name?.split(" ")[0] ?? "there";
 
+  // Month-progress ring, mirroring the Reports tab: how many of this month's
+  // monthly audits are sent vs. the active property count.
+  const propTotal = (properties ?? []).length;
+  const sentThisMonth = (audits ?? []).filter(
+    (a: Audit) => a.status === "sent"
+  ).length;
+  const reportsPct = propTotal ? sentThisMonth / propTotal : 0;
+  const RING_C = 2 * Math.PI * 30;
+
   return (
     <div>
       <div className="mb-5 mt-2 flex items-center justify-between gap-3">
@@ -213,12 +222,57 @@ export default async function DashboardPage() {
             {formatAuditMonth(month)}
           </p>
         </div>
-        <Link
-          href="/audits/new"
-          className="hidden shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-etch-bright/25 transition-transform active:scale-[0.96] sm:inline-block"
-        >
-          + New Audit
-        </Link>
+        <div className="flex shrink-0 items-center gap-3">
+          {/* Reports progress — same sent/total ring as the Reports tab,
+              compact and spanning both greeting rows. Tap to open Reports. */}
+          <Link
+            href="/reports"
+            aria-label={`${sentThisMonth} of ${propTotal} reports completed this month`}
+            className="flex items-center gap-2.5 rounded-2xl border border-etch-soft px-3 py-2 transition-transform active:scale-[0.97]"
+          >
+            <svg
+              viewBox="0 0 72 72"
+              className="h-11 w-11 shrink-0 -rotate-90"
+              aria-hidden
+            >
+              <circle
+                cx="36"
+                cy="36"
+                r="30"
+                fill="none"
+                strokeWidth="9"
+                className="stroke-etch-soft"
+              />
+              <circle
+                cx="36"
+                cy="36"
+                r="30"
+                fill="none"
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeDasharray={RING_C}
+                strokeDashoffset={RING_C * (1 - reportsPct)}
+                className="stroke-etch-bright"
+              />
+            </svg>
+            <div className="leading-tight">
+              <p className="text-base font-extrabold tabular-nums">
+                {sentThisMonth}
+                <span className="text-gray-300"> / </span>
+                {propTotal}
+              </p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                This Month
+              </p>
+            </div>
+          </Link>
+          <Link
+            href="/audits/new"
+            className="hidden shrink-0 rounded-full bg-etch-bright px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-etch-bright/25 transition-transform active:scale-[0.96] sm:inline-block"
+          >
+            + New Audit
+          </Link>
+        </div>
       </div>
 
       {/* Next Up — the ranked "what do I do next" answer, collapsed by default */}

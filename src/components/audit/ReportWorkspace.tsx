@@ -6,7 +6,6 @@ import { formatAuditMonth } from "@/lib/dates";
 import {
   auditLabel,
   type Audit,
-  type AuditFinding,
   type AuditNote,
   type AuditPhoto,
   type Property,
@@ -15,8 +14,8 @@ import {
 import PrepareReport from "./PrepareReport";
 import ReviewEditor from "./ReviewEditor";
 
-/** Combined audit report page: prepare inputs (photos, notes, findings,
- *  template) at the top, Generate in the middle, and — once a report exists —
+/** Combined audit report page: prepare inputs (photos, notes, template) at the
+ *  top, Generate in the middle, and — once a report exists —
  *  the editable report plus Approve & Send appear inline below. Replaces the
  *  former two-page prepare → review flow. */
 export default function ReportWorkspace({
@@ -24,7 +23,6 @@ export default function ReportWorkspace({
   property,
   photos,
   note,
-  findings,
   report,
   monthlyProgress,
 }: {
@@ -32,7 +30,6 @@ export default function ReportWorkspace({
   property: Property;
   photos: AuditPhoto[];
   note: AuditNote | null;
-  findings: AuditFinding[];
   report: Report | null;
   monthlyProgress: { sent: number; total: number };
 }) {
@@ -69,7 +66,6 @@ export default function ReportWorkspace({
           property={property}
           photos={photos}
           note={note}
-          findings={findings}
         />
       </div>
 
