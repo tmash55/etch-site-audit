@@ -246,7 +246,12 @@ export default function PrepareReport({
                     <button
                       key={photo.id}
                       onClick={() => setLightbox(idx)}
-                      className="relative aspect-square overflow-hidden rounded-xl border border-etch-soft"
+                      aria-label={
+                        photo.caption
+                          ? `View photo and full caption: ${photo.caption}`
+                          : "View audit photo"
+                      }
+                      className="group relative aspect-square overflow-hidden rounded-xl border border-etch-soft text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-etch-bright focus-visible:ring-offset-2"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -255,8 +260,10 @@ export default function PrepareReport({
                         className="h-full w-full object-cover"
                       />
                       {photo.caption && (
-                        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3 text-left text-[10px] font-medium text-white">
-                          {photo.caption}
+                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-3 text-left text-[10px] font-medium leading-snug text-white transition-colors group-hover:inset-0 group-hover:flex group-hover:items-end group-hover:bg-black/75 group-hover:bg-none group-hover:p-2 group-hover:text-xs group-focus-visible:inset-0 group-focus-visible:flex group-focus-visible:items-end group-focus-visible:bg-black/75 group-focus-visible:bg-none group-focus-visible:p-2 group-focus-visible:text-xs">
+                          <span className="block truncate group-hover:max-h-full group-hover:overflow-y-auto group-hover:whitespace-normal group-hover:text-clip group-focus-visible:max-h-full group-focus-visible:overflow-y-auto group-focus-visible:whitespace-normal group-focus-visible:text-clip">
+                            {photo.caption}
+                          </span>
                         </span>
                       )}
                     </button>

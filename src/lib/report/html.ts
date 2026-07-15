@@ -22,7 +22,7 @@ export interface ReportData {
   pmName: string;
   pmPhone: string | null;
   auditMonthLabel: string;
-  reportDateLabel: string;
+  auditDateLabel: string;
   // Optional aerial/site map the PM uploaded; only used by the job packet.
   jobMapUrl?: string | null;
   // Job-packet-only fields the PM entered (crew, hours, budget, etc.).
@@ -51,7 +51,8 @@ export function buildReportHtml(
 <body>
 ${pages
   .map(
-    (content, i) => `<div class="page">${content}${footer(i + 1, pages.length)}</div>`
+    (content, i) =>
+      `<div class="page"><div class="page-body">${content}</div>${footer(i + 1)}</div>`
   )
   .join("\n")}
 </body>
@@ -63,33 +64,31 @@ ${pages
 /* ------------------------------------------------------------------ */
 
 function standardPages(d: ReportData): string[] {
-  // Each of these sections gets its own page, so allow up to 4 photos (2×2).
-  const good = byCategory(d.photos, ["looks_good"]).slice(0, 4);
-  const improve = byCategory(d.photos, ["needs_improvement", "upsell"]).slice(0, 4);
+  const good = byCategory(d.photos, ["looks_good"]);
+  const improve = byCategory(d.photos, ["needs_improvement", "upsell"]);
 
   return [
     coverPage(d, "standard"),
 
-    `${sectionBar("Highlights")}
-     <p class="body-copy"><strong>${esc(d.copy.looks_good.heading)}</strong><br/>${esc(d.copy.looks_good.body)}</p>
-     ${photoGrid(good, d.copy)}`,
+    ...photoSectionPages("Highlights", good, d.copy, {
+      lead: `<p class="body-copy"><strong>${esc(d.copy.looks_good.heading)}</strong><br/>${esc(d.copy.looks_good.body)}</p>`,
+    }),
 
-    `${sectionBar("Observations")}
-     <p class="body-copy"><strong>${esc(d.copy.improvements.heading)}</strong><br/>${esc(d.copy.improvements.body)}</p>
-     ${photoGrid(improve, d.copy)}
-     ${actionList(d.copy.improvements.action_items)}`,
+    ...photoSectionPages("Observations", improve, d.copy, {
+      lead: `<p class="body-copy"><strong>${esc(d.copy.improvements.heading)}</strong><br/>${esc(d.copy.improvements.body)}</p>`,
+      tail: actionList(d.copy.improvements.action_items),
+    }),
 
-    `${enhancementsSection(d) ?? masthead()}
+    ...enhancementRecommendationPages(d),
+    `${masthead()}
      ${signature(d)}`,
   ];
 }
 
 function quarterlyPages(d: ReportData): string[] {
-  // Highlights + Observations share one page here, so keep those to 2 each;
-  // the Enhancement page stands alone and can take up to 4.
-  const good = byCategory(d.photos, ["looks_good"]).slice(0, 2);
-  const improve = byCategory(d.photos, ["needs_improvement"]).slice(0, 2);
-  const upsell = byCategory(d.photos, ["upsell"]).slice(0, 4);
+  const good = byCategory(d.photos, ["looks_good"]);
+  const improve = byCategory(d.photos, ["needs_improvement"]);
+  const upsell = byCategory(d.photos, ["upsell"]);
   const c = d.copy;
 
   const highlightBullets = c.highlight_bullets?.length
@@ -103,11 +102,8 @@ function quarterlyPages(d: ReportData): string[] {
     c.enhancements?.body ??
     c.improvements.body;
 
-  return [
-    coverPage(d, "quarterly"),
-
-    // Site summary & recommendations — the QRTLY template's sell page
-    `${sectionBar("Site Summary and Recommendations")}
+  // Site summary & recommendations — the QRTLY template's sell page
+  const summaryPage = `${sectionBar("Site Summary and Recommendations")}
      <div class="qtr-label">Highlights:</div>
      ${bullets(highlightBullets)}
      <div class="qtr-label">Observations:</div>
@@ -121,26 +117,24 @@ function quarterlyPages(d: ReportData): string[] {
          ? `<div class="qtr-label">Additional Opportunities Observed:</div>
             ${bullets(c.additional_opportunities)}`
          : ""
-     }`,
+     }`;
 
-    `${sectionBar("Highlights")}
-     ${photoGrid(good, c)}
-     <div class="section-gap"></div>
-     ${sectionBar("Observations")}
-     ${photoGrid(improve, c, true)}`,
+  // Enhancement photos paginate like the other sections; recommendation cards
+  // get their own pages so neither block can crowd or overlap the other.
+  const enhancementPages = upsell.length
+    ? photoSectionPages("Enhancement Suggestion", upsell, c)
+    : [
+        `${sectionBar("Enhancement Suggestion")}
+         <p class="body-copy">${esc(c.enhancements?.body ?? "No enhancement photos were captured this visit.")}</p>`,
+      ];
 
-    `${sectionBar("Enhancement Suggestion")}
-     ${
-       upsell.length
-         ? photoGrid(upsell, c, true)
-         : `<p class="body-copy">${esc(c.enhancements?.body ?? "No enhancement photos were captured this visit.")}</p>`
-     }
-     ${
-       c.enhancements?.recommendations?.length
-         ? c.enhancements.recommendations.map(recCard).join("\n") + NEXT_STEP_CTA
-         : ""
-     }`,
-
+  return [
+    coverPage(d, "quarterly"),
+    summaryPage,
+    ...photoSectionPages("Highlights", good, c),
+    ...photoSectionPages("Observations", improve, c),
+    ...enhancementPages,
+    ...enhancementRecommendationPages(d),
     `${masthead()}
      ${signature(d)}`,
   ];
@@ -151,7 +145,7 @@ function quarterlyPages(d: ReportData): string[] {
 /* ------------------------------------------------------------------ */
 
 function jobPacketPages(d: ReportData): string[] {
-  const pages = [jobPacketCover(d), jobPacketServices(), jobPacketPhotos(d)];
+  const pages = [jobPacketCover(d), jobPacketServices(), ...jobPacketPhotoPages(d)];
   // Site map sits on its own page, only when the PM uploaded one.
   if (d.jobMapUrl) pages.splice(2, 0, jobPacketMap(d));
   return pages;
@@ -260,11 +254,21 @@ function jobPacketMap(d: ReportData): string {
   <div class="jp-map"><img src="${d.jobMapUrl}" alt="Site map" /></div>`;
 }
 
-function jobPacketPhotos(d: ReportData): string {
-  const shots = d.photos.slice(0, 6);
-  return `${sectionBar("Site Photos")}
-  ${shots.length ? jobPacketPhotoGrid(shots, d.copy) : `<p class="body-copy">No photos were captured for this job.</p>`}
-  ${jobPacketSignature()}`;
+function jobPacketPhotoPages(d: ReportData): string[] {
+  const groups = chunk(d.photos, 4);
+  if (!groups.length) {
+    return [
+      `${sectionBar("Site Photos")}
+       <p class="body-copy">No photos were captured for this job.</p>
+       ${jobPacketSignature()}`,
+    ];
+  }
+
+  return groups.map(
+    (photos, i) => `${sectionBar(i === 0 ? "Site Photos" : "Site Photos (cont.)")}
+      ${jobPacketPhotoGrid(photos, d.copy)}
+      ${i === groups.length - 1 ? jobPacketSignature() : ""}`
+  );
 }
 
 function jobPacketPhotoGrid(photos: AuditPhoto[], copy: ReportCopy): string {
@@ -320,8 +324,8 @@ function coverPage(d: ReportData, template: ReportTemplate): string {
         <div class="value">${esc(reportType)} — ${esc(d.auditMonthLabel)}</div>
       </div>
       <div class="meta-row">
-        <div class="label sm">Date</div>
-        <div class="value">${esc(d.reportDateLabel)}</div>
+        <div class="label sm audit-date-label">Audit &amp; Photos Taken</div>
+        <div class="value">${esc(d.auditDateLabel)}</div>
       </div>
       <div class="meta-row">
         <div class="label sm">Acct. Manager</div>
@@ -342,13 +346,22 @@ function coverPage(d: ReportData, template: ReportTemplate): string {
   </div>`;
 }
 
-function enhancementsSection(d: ReportData): string | null {
-  const c = d.copy;
-  if (!c.enhancements || c.enhancements.recommendations.length === 0) return null;
-  return `${sectionBar("Enhancement Recommendations")}
-  <p class="body-copy"><strong>${esc(c.enhancements.heading)}</strong><br/>${esc(c.enhancements.body)}</p>
-  ${c.enhancements.recommendations.map(recCard).join("\n")}
-  ${NEXT_STEP_CTA}`;
+function enhancementRecommendationPages(d: ReportData): string[] {
+  const enhancement = d.copy.enhancements;
+  if (!enhancement?.recommendations.length) return [];
+
+  return chunk(enhancement.recommendations, 2).map((recommendations, i, groups) => {
+    const first = i === 0;
+    const last = i === groups.length - 1;
+    return `${sectionBar(first ? "Enhancement Recommendations" : "Enhancement Recommendations (cont.)")}
+      ${
+        first
+          ? `<p class="body-copy"><strong>${esc(enhancement.heading)}</strong><br/>${esc(enhancement.body)}</p>`
+          : ""
+      }
+      ${recommendations.map(recCard).join("\n")}
+      ${last ? NEXT_STEP_CTA : ""}`;
+  });
 }
 
 const NEXT_STEP_CTA = `<div class="next-step">We can prepare an enhancement quote if you would like to move forward — just reply to this email or give us a call.</div>`;
@@ -366,7 +379,7 @@ function signature(d: ReportData): string {
     <div class="sig-label">Audit Completed By:</div>
     <div class="sig-row">
       <div class="sig-cell"><div class="script">${esc(d.pmName)}</div></div>
-      <div class="sig-cell"><div class="date-line">${esc(d.reportDateLabel)}</div></div>
+      <div class="sig-cell"><div class="date-line">${esc(d.auditDateLabel)}</div></div>
     </div>
     <div class="sig-name">${esc(d.pmName)}</div>
   </div>`;
@@ -384,19 +397,87 @@ function sectionBar(title: string): string {
   return `<div class="section-bar">${esc(title)}</div>`;
 }
 
-function photoGrid(
+const PHOTOS_PER_FULL_PAGE = 4;
+const PHOTOS_PER_TEXT_PAGE = 2;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Builds one or more report pages for a titled photo section. Photo-only
+ * pages hold a 2x2 grid; pages that also contain narrative or action items
+ * hold one row. That keeps text, captions, and the footer from competing for
+ * the same vertical space while still including every selected photo.
+ */
+function photoSectionPages(
+  title: string,
   photos: AuditPhoto[],
   copy: ReportCopy,
-  withComments = false
+  opts: { lead?: string; tail?: string } = {}
+): string[] {
+  const { lead = "", tail = "" } = opts;
+
+  if (!photos.length) {
+    if (lead && tail) {
+      return [
+        `${sectionBar(title)}\n${lead}`,
+        `${sectionBar(`${title} (cont.)`)}\n${tail}`,
+      ];
+    }
+    return lead || tail ? [`${sectionBar(title)}\n${lead || tail}`] : [];
+  }
+
+  const groups: AuditPhoto[][] = [];
+  let remaining = photos.slice();
+
+  // Reserve a shorter first page whenever narrative copy is present.
+  if (lead) {
+    groups.push(remaining.slice(0, PHOTOS_PER_TEXT_PAGE));
+    remaining = remaining.slice(PHOTOS_PER_TEXT_PAGE);
+  }
+
+  while (remaining.length) {
+    let size = Math.min(PHOTOS_PER_FULL_PAGE, remaining.length);
+    // Leave at most one row for a final page that also has action items.
+    if (tail && remaining.length > PHOTOS_PER_TEXT_PAGE && remaining.length <= 6) {
+      size = remaining.length - PHOTOS_PER_TEXT_PAGE;
+    } else if (tail && remaining.length <= PHOTOS_PER_TEXT_PAGE) {
+      size = remaining.length;
+    }
+    groups.push(remaining.slice(0, size));
+    remaining = remaining.slice(size);
+  }
+
+  // A page containing both lead and tail copy is the riskiest layout. Give
+  // the tail its own continuation page when there were not enough photos to
+  // naturally create one.
+  const tailNeedsOwnPage = Boolean(tail && lead && groups.length === 1);
+  if (tailNeedsOwnPage) groups.push([]);
+
+  return groups.map((group, i) => {
+    const bar = sectionBar(i === 0 ? title : `${title} (cont.)`);
+    const first = i === 0 ? lead : "";
+    const last = i === groups.length - 1 ? tail : "";
+    return `${bar}
+     ${first}
+     ${group.length ? photoGrid(group, copy) : ""}
+     ${last}`;
+  });
+}
+
+function photoGrid(
+  photos: AuditPhoto[],
+  copy: ReportCopy
 ): string {
   if (!photos.length) return "";
-  // Cap at 4 and lay out responsively: 1 large, 2 side-by-side, 3-4 in a 2×2
-  // grid. The pg-N class drives the sizing so a lone photo isn't tiny and a
-  // full page of four stays proportioned (never stretched).
-  const shots = photos.slice(0, 4);
-  const n = shots.length;
+  // The paginator passes at most four photos. Count-based classes let a lone
+  // image render larger while 3–4 photos use a compact 2×2 layout.
+  const n = photos.length;
   return `<div class="photo-grid pg-${n}">
-    ${shots
+    ${photos
       .map((p) => {
         const cap = esc(copy.photo_captions[p.id] ?? p.ai_caption ?? p.caption ?? "");
         return `<figure class="photo-card">
@@ -422,7 +503,7 @@ function actionList(items: string[]): string {
   </ul>`;
 }
 
-function footer(num: number, total: number): string {
+function footer(num: number): string {
   return `<div class="footer"><span>We Grow Together</span><span class="num">${String(num).padStart(2, "0")}</span></div>`;
 }
 
@@ -443,6 +524,7 @@ function esc(s: string): string {
 /* ------------------------------------------------------------------ */
 
 const CSS = `
+  @page { size: Letter; margin: 0; }
   :root {
     --cyan: #0fa9da;
     --deep: #0c5f78;
@@ -451,6 +533,9 @@ const CSS = `
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { font-family: 'Montserrat', sans-serif; color: var(--ink); }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  p, li, h1, h2, h3, strong, .value, .property-name, .address,
+  .section-bar, figcaption { overflow-wrap: anywhere; }
   .page {
     width: 8.5in;
     height: 11in;
@@ -461,6 +546,7 @@ const CSS = `
     overflow: hidden;
   }
   .page:last-child { page-break-after: avoid; }
+  .page-body { display: flow-root; transform-origin: top left; }
 
   .masthead .brand {
     font-size: 13px; font-weight: 600; letter-spacing: 0.45em;
@@ -492,6 +578,7 @@ const CSS = `
     letter-spacing: 0.18em; text-transform: uppercase;
   }
   .label.sm { font-size: 14px; }
+  .label.audit-date-label { font-size: 11px; letter-spacing: 0.12em; }
   .value { font-size: 14px; font-weight: 700; margin-top: 2px; }
 
   /* Cover */
@@ -519,42 +606,38 @@ const CSS = `
   /* Cap the measure so paragraphs don't run the full page width — cleaner
      line breaks and easier reading. */
   .body-copy { font-size: 12.5px; line-height: 1.75; margin: 0.25in 0 0.3in; max-width: 6in; }
-
-  /* Responsive photo layout — sizing scales to the photo count so one image
-     fills the space and four sit in a clean 2×2, never squeezed or stretched. */
-  .photo-grid { display: grid; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: start; }
+  /* Photo sizing responds to the number on each automatically generated page:
+     one image gets the full row; larger groups use a 2x2 grid. */
+  .photo-grid {
+    display: grid; gap: 0.3in; margin: 0.3in 0 0.35in; align-items: start;
+  }
   .photo-grid.pg-1 { grid-template-columns: 1fr; }
   .photo-grid.pg-2,
   .photo-grid.pg-3,
-  .photo-grid.pg-4 { grid-template-columns: 1fr 1fr; }
-  .photo-card { min-width: 0; display: flex; flex-direction: column; }
-
-  /* 1–2 photos keep their natural aspect ratio (no crop), just bigger caps so a
-     single photo isn't tiny. Shrink-wrap the caption to the image width. */
-  .photo-grid.pg-1 .photo-card,
-  .photo-grid.pg-2 .photo-card { align-items: center; }
-  .photo-grid.pg-1 .photo-inner,
-  .photo-grid.pg-2 .photo-inner { width: min-content; max-width: 100%; }
-  .photo-grid.pg-1 .photo-card img {
-    max-width: 100%; max-height: 5.2in; width: auto; height: auto; display: block;
+  .photo-grid.pg-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo-card {
+    width: 100%; min-width: 0; display: flex;
+    justify-content: center; break-inside: avoid;
   }
-  .photo-grid.pg-2 .photo-card img {
-    max-width: 100%; max-height: 3.5in; width: auto; height: auto; display: block;
+  /* Start at the card width so intrinsic image sizing has a stable containing
+     block. The PDF renderer narrows this wrapper to the image's measured width
+     after all photos load, keeping captions aligned without min-content's
+     one-character-column failure mode. */
+  .photo-inner { width: 100%; max-width: 100%; }
+  /* Preserve every photo's natural aspect ratio. Count-specific caps allow a
+     single image to render larger while keeping 2x2 pages clear of captions. */
+  .photo-card img {
+    max-width: 100%; width: auto; height: auto; display: block;
+    margin: 0 auto;
   }
-
-  /* 3–4 photos use uniform 2×2 cells (object-fit: cover preserves aspect ratio
-     — fills the cell without distorting). */
-  .photo-grid.pg-3 .photo-inner,
-  .photo-grid.pg-4 .photo-inner { width: 100%; }
+  .photo-grid.pg-1 .photo-card img { max-height: 5.2in; }
+  .photo-grid.pg-2 .photo-card img { max-height: 3.5in; }
   .photo-grid.pg-3 .photo-card img,
-  .photo-grid.pg-4 .photo-card img {
-    width: 100%; height: 2.75in; object-fit: cover; display: block; border-radius: 4px;
-  }
-
+  .photo-grid.pg-4 .photo-card img { max-height: 2.55in; }
   .photo-card figcaption {
     margin-top: 7px; font-size: 10.5px; font-weight: 600;
     letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan);
-    overflow-wrap: break-word; align-self: start;
+    overflow-wrap: anywhere; line-height: 1.4;
   }
   .section-gap { height: 0.25in; }
 
@@ -588,6 +671,7 @@ const CSS = `
   .rec-card {
     border: 1.5px solid #e7e7e7; border-left: 5px solid var(--cyan);
     border-radius: 5px; padding: 0.18in 0.25in; margin-bottom: 0.18in;
+    break-inside: avoid;
   }
   .rec-card h3 { font-size: 13px; font-weight: 700; }
   .rec-card p { font-size: 11.5px; line-height: 1.6; margin-top: 5px; }
@@ -596,11 +680,11 @@ const CSS = `
   .next-step {
     margin-top: 0.25in; padding: 0.2in 0.25in; background: #f2fafd;
     border-radius: 5px; font-size: 12px; line-height: 1.6; color: var(--deep);
-    font-weight: 600;
+    font-weight: 600; break-inside: avoid;
   }
 
   /* Signature */
-  .signature { margin-top: 0.6in; }
+  .signature { margin-top: 0.6in; break-inside: avoid; }
   .signature .sig-label {
     font-size: 13px; font-weight: 700; letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -649,8 +733,9 @@ const CSS = `
   .jp-map img { width: 100%; max-height: 7.4in; object-fit: contain; display: block; }
 
   .jp-photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.28in; margin: 0.3in 0 0.4in; }
-  .jp-photo img { width: 100%; height: 2.55in; object-fit: cover; display: block; border-radius: 4px; }
-  .jp-photo figcaption { margin-top: 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); }
+  .jp-photo { break-inside: avoid; }
+  .jp-photo img { width: 100%; height: 2.35in; object-fit: contain; background: #f5f7f8; display: block; border-radius: 4px; }
+  .jp-photo figcaption { margin-top: 6px; font-size: 10.5px; line-height: 1.35; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); overflow-wrap: anywhere; }
 
   .jp-sign { margin-top: 0.5in; }
   .jp-sign-row { display: flex; gap: 0.4in; margin-top: 0.4in; }

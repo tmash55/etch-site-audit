@@ -74,7 +74,7 @@ supabase/migrations/      schema, storage buckets, seed (also setup-all.sql)
 src/proxy.ts              auth-protecting proxy (Next 16 middleware)
 src/lib/supabase/         browser + server Supabase clients
 src/lib/ai/copy.ts        Claude report-copy generation (structured output)
-src/lib/report/html.ts    branded 4-page report template (Etch style)
+src/lib/report/html.ts    branded, automatically paginated report templates
 src/lib/report/pdf.ts     puppeteer PDF rendering (local Chrome / sparticuz)
 src/app/(app)/            dashboard, property, audit capture, review, import
 src/app/api/              transcribe, generate-copy, pdf, send

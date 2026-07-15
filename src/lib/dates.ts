@@ -13,7 +13,7 @@ export function formatAuditMonth(auditMonth: string): string {
   });
 }
 
-export function formatDate(iso: string): string {
+export function formatDate(iso: string, timeZone?: string): string {
   // Date-only strings ("2026-06-16") parse as UTC midnight, which renders a
   // day early in US timezones — pin them to local noon.
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
@@ -21,6 +21,7 @@ export function formatDate(iso: string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    ...(timeZone ? { timeZone } : {}),
   });
 }
 

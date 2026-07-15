@@ -98,8 +98,8 @@ export interface Audit {
   submitted_at: string | null;
   approved_at: string | null;
   sent_at: string | null;
-  // The date the audit/report was completed. Null falls back to "today" at PDF
-  // build time; a PM can override it on the review screen.
+  // The field-visit date shown on the report. Null falls back to the date the
+  // audit started; a PM can correct it on the review screen.
   report_date: string | null;
 }
 
@@ -212,13 +212,13 @@ export const REPORT_TEMPLATES: {
   {
     value: "standard",
     label: "Standard",
-    description: "4 pages — summary, highlights, observations, enhancements",
+    description: "Summary, highlights, observations, and enhancements",
     reportType: "Monthly Site Audit",
   },
   {
     value: "quarterly",
     label: "Quarterly",
-    description: "5 pages — adds a full site summary & recommendations page",
+    description: "Adds a full site summary and recommendations page",
     reportType: "Quarterly Site Audit",
   },
   {

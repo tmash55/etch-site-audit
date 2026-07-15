@@ -28,6 +28,7 @@ export async function renderPdf(html: string): Promise<Buffer> {
 
   try {
     const page = await browser.newPage();
+    await page.emulateMediaType("print");
     await page.setContent(html, { waitUntil: "load", timeout: 45000 });
     // Wait for web fonts and all report photos before printing.
     await page.evaluate(() =>
@@ -43,10 +44,73 @@ export async function renderPdf(html: string): Promise<Buffer> {
           ),
       ])
     );
+
+    // Keep each caption exactly as wide as its rendered photo. CSS
+    // min-content cannot infer that width reliably for replaced elements and
+    // can collapse captions into a one-character column in Chromium.
+    await page.evaluate(() => {
+      document.querySelectorAll<HTMLElement>(".photo-inner").forEach((wrapper) => {
+        const image = wrapper.querySelector<HTMLImageElement>("img");
+        if (!image) return;
+        const width = image.getBoundingClientRect().width;
+        if (width > 0) wrapper.style.width = `${width}px`;
+      });
+    });
+
+    // The HTML builder paginates large logical blocks. This final fit pass
+    // absorbs small differences in web-font and image metrics between local
+    // Chrome and the production Chromium build. Pages that would require an
+    // unreadably large reduction fail instead of silently clipping or drawing
+    // through the footer.
+    const overflowPages = await page.evaluate(() => {
+      const failures: {
+        page: number;
+        requiredScale: number;
+        neededPx: number;
+        availablePx: number;
+      }[] = [];
+
+      document.querySelectorAll<HTMLElement>(".page").forEach((pageEl, index) => {
+        const body = pageEl.querySelector<HTMLElement>(".page-body");
+        const footer = pageEl.querySelector<HTMLElement>(".footer");
+        if (!body || !footer) return;
+
+        const available = footer.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+        const needed = body.scrollHeight;
+        if (needed <= available) return;
+
+        const scale = available / needed;
+        if (scale < 0.82) {
+          failures.push({
+            page: index + 1,
+            requiredScale: scale,
+            neededPx: needed,
+            availablePx: available,
+          });
+          return;
+        }
+
+        body.style.width = `${100 / scale}%`;
+        body.style.transform = `scale(${scale})`;
+      });
+
+      return failures;
+    });
+
+    if (overflowPages.length) {
+      const details = overflowPages
+        .map(
+          ({ page, requiredScale, neededPx, availablePx }) =>
+            `${page} (${Math.round(requiredScale * 100)}%; ${neededPx}px needed, ${Math.round(availablePx)}px available)`
+        )
+        .join(", ");
+      throw new Error(`PDF content exceeds the printable area on page(s): ${details}`);
+    }
+
     const pdf = await page.pdf({
       format: "letter",
       printBackground: true,
-      preferCSSPageSize: false,
+      preferCSSPageSize: true,
     });
     return Buffer.from(pdf);
   } finally {

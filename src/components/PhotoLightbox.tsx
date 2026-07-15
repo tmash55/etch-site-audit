@@ -78,6 +78,9 @@ export default function PhotoLightbox({
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex flex-col bg-black/95"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Photo and full caption"
       onTouchStart={(e) => (touchStartX.current = e.touches[0].clientX)}
       onTouchEnd={(e) => {
         if (touchStartX.current === null) return;
@@ -141,7 +144,7 @@ export default function PhotoLightbox({
         )}
       </div>
 
-      <p className="min-h-[3.5rem] px-6 pb-6 text-center text-sm text-white/80 safe-bottom">
+      <p className="max-h-[30vh] min-h-[3.5rem] overflow-y-auto whitespace-pre-wrap break-words px-6 pb-6 text-center text-sm text-white/80 safe-bottom">
         {photo.caption ?? ""}
       </p>
     </div>,

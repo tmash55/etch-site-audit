@@ -69,10 +69,17 @@ export default function ReviewEditor({
   const supabase = createClient();
   const [copy, setCopy] = useState<ReportCopy>(report.generated_copy_json!);
   const [photos, setPhotos] = useState<AuditPhoto[]>(initialPhotos);
-  // Completion date shown on the report. Defaults to today; editable here and
-  // persisted on the audit so the PDF builder uses it.
-  const todayYmd = new Date().toLocaleDateString("en-CA");
-  const [reportDate, setReportDate] = useState(audit.report_date ?? todayYmd);
+  // Field-visit date shown on the report. It defaults to the day the audit
+  // started in Central Time, but the PM can correct it when needed.
+  const auditDateYmd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(audit.started_at));
+  const [reportDate, setReportDate] = useState(
+    audit.report_date ?? auditDateYmd
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [rotating, setRotating] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
@@ -423,7 +430,7 @@ export default function ReviewEditor({
       {/* ---- The report, fully editable ---- */}
 
       <section className="mt-6">
-        <label className={sectionLabel}>Report Date</label>
+        <label className={sectionLabel}>Audit &amp; Photos Date</label>
         <input
           type="date"
           value={reportDate}
@@ -432,7 +439,7 @@ export default function ReviewEditor({
           className="mt-1.5 block w-full rounded-[5px] border border-etch-soft bg-surface p-3 text-sm outline-none focus:border-etch-bright disabled:opacity-60 sm:w-auto"
         />
         <p className="mt-1 text-xs text-gray-400">
-          Shown as the completion date on the report.
+          Shown as the day the audit and photos were taken.
         </p>
       </section>
 
@@ -728,7 +735,7 @@ export default function ReviewEditor({
       {/* Photos — quick caption editing inline */}
       <section className="mt-6">
         <label className={sectionLabel}>
-          Photos & Captions (first 2 per section appear in the report)
+          Photos & Captions (all report photos are automatically paginated)
         </label>
         <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {photos.map((p, i) => (

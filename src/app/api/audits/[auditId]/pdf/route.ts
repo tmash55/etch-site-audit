@@ -63,8 +63,12 @@ export async function POST(
     pmName: pm?.name ?? "Project Manager",
     pmPhone: pm?.phone ?? null,
     auditMonthLabel: formatAuditMonth(audit.audit_month),
-    // PM-set completion date wins; otherwise default to today.
-    reportDateLabel: formatDate(audit.report_date ?? new Date().toISOString()),
+    // A PM may correct the field-visit date; otherwise use the timestamp from
+    // when the audit began. Pinning it to Central Time avoids UTC date drift.
+    auditDateLabel: formatDate(
+      audit.report_date ?? audit.started_at,
+      "America/Chicago"
+    ),
     jobMapUrl: audit.job_map_url ?? null,
     jobDetails: audit.job_details ?? null,
   });
